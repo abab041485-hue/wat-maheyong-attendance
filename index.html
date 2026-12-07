@@ -1,0 +1,2130 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ระบบลงเวลาปฏิบัติงาน วัดมเหยงคณ์</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700&family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="./config.js"></script>
+  <style>
+    body { font-family: 'Noto Sans Thai', 'Libre Franklin', sans-serif; }
+    .tab-active { border-bottom: 3px solid #1d4ed8; color: #1d4ed8; font-weight: 600; }
+    .fade-in { animation: fadeIn 0.25s ease; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    .toast {
+      position: fixed; top: 20px; right: 20px; z-index: 9999;
+      padding: 12px 20px; border-radius: 10px; color: #fff; font-weight: 500;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+      animation: slideIn 0.25s ease, fadeOut 0.3s ease 2.7s forwards;
+    }
+    @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+    @keyframes fadeOut { to { opacity: 0; transform: translateY(-6px); } }
+    .toast-success { background: #16a34a; }
+    .toast-error { background: #dc2626; }
+    .toast-info { background: #2563eb; }
+    input[type="time"], input[type="date"] { font-family: 'Libre Franklin', 'Noto Sans Thai', sans-serif; }
+  </style>
+</head>
+<body class="min-h-screen w-full" style="background:linear-gradient(90deg, rgba(30,58,95,1), rgba(45,106,159,1), rgba(45,106,159,1), rgba(30,58,95,1))">
+
+  <!-- PUBLIC PAGE -->
+  <div id="public-page" class="w-full min-h-screen flex flex-col items-center justify-center p-4 relative">
+    <button id="admin-login-btn" class="absolute top-3 right-3 text-xs text-white/40 hover:text-white transition-opacity p-2 rounded-lg" title="เข้าสู่ระบบผู้ดูแล">
+      <i data-lucide="settings" style="width:18px;height:18px;"></i>
+    </button>
+
+    <div class="w-full max-w-md">
+      <header class="text-center mb-6">
+        <div id="logo-container" class="w-20 h-20 mx-auto mb-3 flex items-center justify-center">
+          <!-- Fallback SVG Logo (ถูกแทนที่อัตโนมัติหากระบุ LOGO_URL ใน config.js) -->
+          <svg viewBox="0 0 80 80" class="w-20 h-20 drop-shadow-md" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="40" cy="40" r="36" fill="rgba(255,255,255,0.14)" stroke="#fde68a" stroke-width="2.5"/>
+            <path d="M40 16C45 26 48 34 48 42C48 48 44.5 53 40 55C35.5 53 32 48 32 42C32 34 35 26 40 16Z" fill="#fde68a"/>
+            <path d="M40 55C32 53 24 47 22 37C29 38 35 43 40 55Z" fill="#fcd34d" opacity="0.9"/>
+            <path d="M40 55C48 53 56 47 58 37C51 38 45 43 40 55Z" fill="#fcd34d" opacity="0.9"/>
+            <path d="M24 58C30 55 50 55 56 58C50 61 30 61 24 58Z" fill="#fef3c7"/>
+          </svg>
+        </div>
+        <h1 class="text-3xl font-bold text-white tracking-tight">ระบบลงเวลาปฏิบัติงาน</h1>
+        <p class="mt-1 text-blue-200 text-base">วัดมเหยงคณ์</p>
+      </header>
+
+      <div class="bg-white rounded-2xl shadow-xl p-6 space-y-4">
+        <div class="text-center">
+          <p id="current-date" class="text-gray-600 text-sm"></p>
+          <p id="current-time" class="text-5xl font-bold text-blue-700 tracking-tight mt-1">--:--:--</p>
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1" for="emp-code">รหัสผู้ช่วยงาน (6 หลัก)</label>
+          <input id="emp-code" type="text" maxlength="6" pattern="[0-9]*" inputmode="numeric"
+            class="w-full px-4 py-3 border-2 border-gray-200 rounded-lg text-center text-2xl tracking-widest focus:border-blue-500 focus:outline-none transition"
+            placeholder="000000" autocomplete="off">
+        </div>
+
+        <div id="emp-info" class="hidden bg-blue-50 rounded-lg p-3 text-center fade-in">
+          <p id="emp-name-display" class="font-semibold text-lg text-gray-800"></p>
+          <p id="emp-dept-display" class="text-sm text-gray-600"></p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <button id="btn-clock-in"
+            class="py-4 rounded-xl text-lg font-bold text-white bg-green-600 hover:bg-green-700 transition hover:scale-[1.02] active:scale-95 disabled:opacity-50 shadow-sm">
+            เข้างาน
+          </button>
+          <button id="btn-clock-out"
+            class="py-4 rounded-xl text-lg font-bold text-white bg-red-600 hover:bg-red-700 transition hover:scale-[1.02] active:scale-95 disabled:opacity-50 shadow-sm">
+            ออกงาน
+          </button>
+        </div>
+
+        <div id="clock-status" class="text-center text-sm text-gray-600 hidden"></div>
+        <div id="db-connection-banner" class="hidden text-center text-xs bg-amber-50 text-amber-800 border border-amber-200 rounded-lg p-2.5">
+          ยังไม่ได้ตั้งค่าเชื่อมต่อ Supabase —
+          <button type="button" onclick="openSetupModal()" class="underline font-semibold text-blue-700">คลิกเพื่อตั้งค่า</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- LOGIN MODAL -->
+  <div id="login-modal" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl p-6 w-full max-w-sm shadow-2xl fade-in">
+      <h2 class="text-xl font-bold mb-4 text-center text-gray-900">เข้าสู่ระบบผู้ดูแล</h2>
+      <form id="login-form" class="space-y-3">
+        <div>
+          <label for="login-user" class="text-sm font-medium text-gray-700">ชื่อผู้ใช้</label>
+          <input id="login-user" type="text" class="w-full px-3 py-2 border rounded-lg focus:outline-none focus:border-blue-500" placeholder="admin" autocomplete="username">
+        </div>
+        <div>
+          <label for="login-pass" class="text-sm font-medium text-gray-700">รหัสผ่าน</label>
+          <input id="login-pass" type="password" class="w-full px-3 py-2 border rounded-lg focus:outline-none focus:border-blue-500" autocomplete="current-password">
+        </div>
+        <p id="login-error" class="text-red-500 text-sm hidden"></p>
+        <button type="submit" class="w-full bg-blue-600 text-white py-2 rounded-lg font-semibold hover:bg-blue-700">เข้าสู่ระบบ</button>
+        <button type="button" id="login-cancel" class="w-full text-gray-500 py-2 text-sm">ยกเลิก</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- SUPABASE SETUP MODAL -->
+  <div id="setup-modal" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl p-6 w-full max-w-md shadow-2xl fade-in">
+      <h2 class="text-lg font-bold text-gray-900 mb-1">ตั้งค่าเชื่อมต่อ Supabase</h2>
+      <p class="text-xs text-gray-500 mb-4">นำ Project URL และ anon key จาก Supabase Dashboard &rarr; Project Settings &rarr; API มาวางที่นี่ (หรือใส่ถาวรในไฟล์ <code>config.js</code>)</p>
+      <form id="setup-form" class="space-y-3">
+        <div>
+          <label class="text-xs font-medium text-gray-700">Supabase Project URL</label>
+          <input id="setup-url" type="url" required placeholder="https://xxxxxxxxxxxx.supabase.co" class="w-full border rounded-lg px-3 py-2 text-sm mt-1">
+        </div>
+        <div>
+          <label class="text-xs font-medium text-gray-700">Supabase Anon / Publishable Key</label>
+          <textarea id="setup-key" rows="3" required placeholder="eyJhbGciOiJIUzI1NiIs..." class="w-full border rounded-lg px-3 py-2 text-xs font-mono mt-1"></textarea>
+        </div>
+        <div class="flex gap-2 pt-2">
+          <button type="submit" class="flex-1 bg-blue-600 text-white py-2 rounded-lg text-sm font-semibold hover:bg-blue-700">บันทึกและเชื่อมต่อ</button>
+          <button type="button" onclick="closeModal('setup-modal')" class="flex-1 bg-gray-200 py-2 rounded-lg text-sm">ปิด</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ADMIN/HR DASHBOARD -->
+  <div id="admin-page" class="w-full min-h-screen hidden bg-slate-50">
+    <nav class="bg-white shadow-sm border-b sticky top-0 z-40">
+      <div class="max-w-7xl mx-auto px-4 flex items-center justify-between h-14">
+        <div class="flex items-center gap-2">
+          <h2 class="font-bold text-lg text-[#1e3a5f]">ระบบหลังบ้าน - วัดมเหยงคณ์</h2>
+          <span class="hidden sm:inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-medium">
+            Supabase DB
+          </span>
+        </div>
+        <div class="flex items-center gap-3">
+          <span id="user-role-badge" class="text-xs px-2.5 py-1 rounded-full bg-blue-100 text-blue-700 font-medium"></span>
+          <button id="btn-logout" class="text-sm text-red-500 hover:text-red-700 font-medium">ออกจากระบบ</button>
+        </div>
+      </div>
+      <div class="max-w-7xl mx-auto px-4 flex gap-1 overflow-x-auto">
+        <button class="admin-tab px-4 py-2 text-sm whitespace-nowrap" data-tab="dashboard">แดชบอร์ด</button>
+        <button class="admin-tab px-4 py-2 text-sm whitespace-nowrap" data-tab="staff">บุคลากร</button>
+        <button class="admin-tab px-4 py-2 text-sm whitespace-nowrap" data-tab="shifts">กลุ่มเวลา</button>
+        <button class="admin-tab px-4 py-2 text-sm whitespace-nowrap" data-tab="logs">ประวัติลงเวลา</button>
+        <button class="admin-tab px-4 py-2 text-sm whitespace-nowrap" data-tab="reports">รายงาน</button>
+        <button class="admin-tab px-4 py-2 text-sm whitespace-nowrap admin-only" data-tab="settings">ตั้งค่า</button>
+      </div>
+    </nav>
+
+    <main class="max-w-7xl mx-auto p-4">
+      <!-- DASHBOARD TAB -->
+      <section id="tab-dashboard" class="tab-content fade-in">
+        <div class="flex items-center justify-between mb-4">
+          <h3 class="text-lg font-bold text-gray-800">สถิติประจำวัน</h3>
+          <button onclick="refreshDashboard()" class="flex items-center gap-1 text-sm bg-white border hover:bg-gray-100 px-3 py-1.5 rounded-lg shadow-xs">
+            <i data-lucide="refresh-cw" style="width:14px;height:14px;"></i> รีเฟรช
+          </button>
+        </div>
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+          <div class="bg-white rounded-xl p-4 shadow-sm text-center border border-gray-100">
+            <p class="text-3xl font-bold text-blue-600" id="stat-total">0</p>
+            <p class="text-xs text-gray-500 mt-1">บุคลากรทั้งหมด (ปฏิบัติงาน)</p>
+          </div>
+          <div class="bg-white rounded-xl p-4 shadow-sm text-center border border-gray-100">
+            <p class="text-3xl font-bold text-green-600" id="stat-present">0</p>
+            <p class="text-xs text-gray-500 mt-1">มาวันนี้</p>
+          </div>
+          <div class="bg-white rounded-xl p-4 shadow-sm text-center border border-gray-100">
+            <p class="text-3xl font-bold text-orange-500" id="stat-late">0</p>
+            <p class="text-xs text-gray-500 mt-1">มาสาย</p>
+          </div>
+          <div class="bg-white rounded-xl p-4 shadow-sm text-center border border-gray-100">
+            <p class="text-3xl font-bold text-red-500" id="stat-absent">0</p>
+            <p class="text-xs text-gray-500 mt-1">ขาด</p>
+          </div>
+        </div>
+        <div class="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
+          <div class="flex items-center justify-between mb-2">
+            <h4 class="font-semibold text-gray-800">รายชื่อมาวันนี้</h4>
+            <span id="today-count-badge" class="text-xs text-gray-500"></span>
+          </div>
+          <div id="today-list" class="space-y-1 text-sm max-h-96 overflow-y-auto"></div>
+        </div>
+      </section>
+
+      <!-- STAFF TAB -->
+      <section id="tab-staff" class="tab-content hidden fade-in">
+        <div class="flex items-center justify-between mb-4 flex-wrap gap-2">
+          <h3 class="text-lg font-bold text-gray-800">จัดการบุคลากร</h3>
+          <div class="flex gap-2 flex-wrap items-center">
+            <input id="staff-search" type="text" placeholder="ค้นหารหัส / ชื่อ / หน่วยงาน..." class="border rounded-lg px-3 py-1.5 text-sm bg-white w-52">
+            <button onclick="refreshStaffTab()" class="flex items-center gap-1 text-sm bg-white border hover:bg-gray-100 px-3 py-1.5 rounded-lg">
+              <i data-lucide="refresh-cw" style="width:14px;height:14px;"></i> รีเฟรช
+            </button>
+            <button id="btn-termination-report" class="admin-only flex items-center gap-1 text-sm bg-purple-600 text-white px-3 py-1.5 rounded-lg hover:bg-purple-700">
+              <i data-lucide="file-text" style="width:14px;height:14px;"></i> รายงานยุติการ
+            </button>
+            <button id="btn-reset-attendance" class="admin-only flex items-center gap-1 text-sm bg-amber-600 text-white px-3 py-1.5 rounded-lg hover:bg-amber-700">
+              <i data-lucide="rotate-ccw" style="width:14px;height:14px;"></i> รีเซ็ตประวัติลงเวลา
+            </button>
+            <button id="btn-add-staff" class="admin-only flex items-center gap-1 text-sm bg-blue-600 text-white px-3 py-1.5 rounded-lg hover:bg-blue-700">
+              <i data-lucide="plus" style="width:14px;height:14px;"></i> เพิ่ม
+            </button>
+          </div>
+        </div>
+        <div class="bg-white rounded-xl shadow-sm border border-gray-100">
+          <div id="staff-loading" class="p-8 text-center">
+            <div class="inline-block animate-spin mb-3">
+              <i data-lucide="loader" style="width:24px;height:24px;color:#3b82f6;"></i>
+            </div>
+            <p class="text-gray-500">กำลังโหลดข้อมูล...</p>
+          </div>
+          <div id="staff-error" class="hidden p-8 text-center">
+            <div class="mb-3">
+              <i data-lucide="alert-circle" style="width:32px;height:32px;color:#ef4444;margin:0 auto;"></i>
+            </div>
+            <p class="text-red-600 font-medium mb-1">ไม่สามารถโหลดข้อมูล</p>
+            <p id="staff-error-detail" class="text-sm text-gray-600 mb-3">เกิดข้อผิดพลาดขณะเชื่อมต่อฐานข้อมูล</p>
+            <button onclick="refreshStaffTab()" class="text-sm bg-blue-600 text-white px-3 py-1.5 rounded-lg hover:bg-blue-700">ลองใหม่</button>
+          </div>
+          <div id="staff-empty" class="hidden p-8 text-center">
+            <div class="mb-3">
+              <i data-lucide="inbox" style="width:32px;height:32px;color:#9ca3af;margin:0 auto;"></i>
+            </div>
+            <p class="text-gray-500 font-medium">ยังไม่มีข้อมูลพนักงาน</p>
+            <p class="text-sm text-gray-400 mb-3">เริ่มต้นโดยการเพิ่มพนักงานรายแรก หรือนำเข้าจาก CSV ในแท็บตั้งค่า</p>
+          </div>
+          <div id="staff-table-container" class="hidden overflow-x-auto">
+            <table class="w-full text-sm">
+              <thead class="bg-gray-50 border-b">
+                <tr>
+                  <th class="px-3 py-2 text-left">รหัส</th>
+                  <th class="px-3 py-2 text-left">ชื่อ-สกุล</th>
+                  <th class="px-3 py-2 text-left">หน่วยงาน</th>
+                  <th class="px-3 py-2 text-left">กลุ่มเวลา</th>
+                  <th class="px-3 py-2 text-left">สถานะ</th>
+                  <th class="px-3 py-2 text-center admin-only">จัดการ</th>
+                </tr>
+              </thead>
+              <tbody id="staff-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- SHIFTS TAB -->
+      <section id="tab-shifts" class="tab-content hidden fade-in">
+        <div class="flex items-center justify-between mb-4">
+          <h3 class="text-lg font-bold text-gray-800">กลุ่มเวลาและ OT</h3>
+          <button id="btn-add-shift" class="admin-only flex items-center gap-1 text-sm bg-blue-600 text-white px-3 py-1.5 rounded-lg hover:bg-blue-700">
+            <i data-lucide="plus" style="width:14px;height:14px;"></i> เพิ่มกลุ่ม
+          </button>
+        </div>
+        <div id="shift-list" class="space-y-3"></div>
+      </section>
+
+      <!-- LOGS TAB -->
+      <section id="tab-logs" class="tab-content hidden fade-in">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div class="flex items-center gap-2">
+            <h3 class="text-lg font-bold text-gray-800">ประวัติลงเวลา</h3>
+            <span id="logs-count-badge" class="text-xs px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 font-medium"></span>
+          </div>
+          <div class="flex flex-wrap gap-2 items-center">
+            <input id="log-search" type="text" placeholder="ค้นหารหัส / ชื่อ..." class="border rounded-lg px-2.5 py-1 text-sm bg-white w-44">
+            <input id="log-date-filter" type="date" class="border rounded-lg px-2 py-1 text-sm bg-white">
+            <button onclick="renderLogs()" class="flex items-center gap-1 text-sm bg-white border hover:bg-gray-100 px-3 py-1.5 rounded-lg">
+              <i data-lucide="refresh-cw" style="width:14px;height:14px;"></i> รีเฟรช
+            </button>
+          </div>
+        </div>
+        <div class="bg-white rounded-xl shadow-sm overflow-x-auto border border-gray-100">
+          <table class="w-full text-sm">
+            <thead class="bg-gray-50 border-b">
+              <tr>
+                <th class="px-3 py-2 text-left">รหัส</th>
+                <th class="px-3 py-2 text-left">ชื่อ</th>
+                <th class="px-3 py-2 text-left">วันที่</th>
+                <th class="px-3 py-2 text-center">เข้า</th>
+                <th class="px-3 py-2 text-center">ออก</th>
+                <th class="px-3 py-2 text-center">สถานะ</th>
+                <th class="px-3 py-2 text-center">OT</th>
+                <th class="px-3 py-2 text-center">วันงาน</th>
+                <th class="px-3 py-2 text-center admin-only">แก้ไข</th>
+              </tr>
+            </thead>
+            <tbody id="logs-table-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- REPORTS TAB -->
+      <section id="tab-reports" class="tab-content hidden fade-in">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <h3 class="text-lg font-bold text-gray-800">รายงานสรุป</h3>
+          <button onclick="generateReport()" class="flex items-center gap-1 text-sm bg-white border hover:bg-gray-100 px-3 py-1.5 rounded-lg">
+            <i data-lucide="refresh-cw" style="width:14px;height:14px;"></i> รีเฟรช
+          </button>
+        </div>
+        <div class="bg-white rounded-xl shadow-sm p-4 space-y-3 border border-gray-100">
+          <div class="flex flex-wrap gap-3 items-end">
+            <div>
+              <label class="text-xs text-gray-500">วันที่เริ่ม</label>
+              <input id="report-start" type="date" class="border rounded-lg px-2 py-1 text-sm block">
+            </div>
+            <div>
+              <label class="text-xs text-gray-500">วันที่สิ้นสุด</label>
+              <input id="report-end" type="date" class="border rounded-lg px-2 py-1 text-sm block">
+            </div>
+            <div>
+              <label class="text-xs text-gray-500">กลุ่มเวลา</label>
+              <select id="report-shift" class="border rounded-lg px-2 py-1 text-sm block">
+                <option value="">ทั้งหมด</option>
+              </select>
+            </div>
+            <button id="btn-generate-report" onclick="generateReport()" class="bg-blue-600 text-white px-4 py-1.5 rounded-lg text-sm font-medium hover:bg-blue-700">สร้างรายงาน</button>
+          </div>
+          <div class="flex gap-2">
+            <button onclick="exportPDF()" class="flex items-center gap-1 text-sm bg-red-500 text-white px-3 py-1.5 rounded-lg hover:bg-red-600">
+              <i data-lucide="file-text" style="width:14px;height:14px;"></i> Export PDF
+            </button>
+            <button onclick="exportExcel()" class="flex items-center gap-1 text-sm bg-green-600 text-white px-3 py-1.5 rounded-lg hover:bg-green-700">
+              <i data-lucide="file" style="width:14px;height:14px;"></i> Export Excel
+            </button>
+          </div>
+          <div id="report-output" class="overflow-x-auto"></div>
+        </div>
+      </section>
+
+      <!-- SETTINGS TAB -->
+      <section id="tab-settings" class="tab-content hidden fade-in admin-only">
+        <h3 class="text-lg font-bold text-gray-800 mb-4">ตั้งค่าระบบ</h3>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="space-y-4">
+            <div class="bg-white rounded-xl shadow-sm p-4 border border-gray-100">
+              <h4 class="font-semibold mb-2">เปลี่ยนรหัสผ่าน Admin</h4>
+              <form id="change-pass-form" class="space-y-2">
+                <input id="new-pass" type="password" placeholder="รหัสผ่านใหม่" class="w-full border rounded-lg px-3 py-2 text-sm">
+                <input id="confirm-pass" type="password" placeholder="ยืนยันรหัสผ่าน" class="w-full border rounded-lg px-3 py-2 text-sm">
+                <button type="submit" class="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700">บันทึก</button>
+              </form>
+            </div>
+
+            <div class="bg-white rounded-xl shadow-sm p-4 border border-gray-100">
+              <h4 class="font-semibold mb-2">จัดการ HR Users</h4>
+              <form id="add-hr-form" class="flex gap-2 mb-2">
+                <input id="hr-username" type="text" placeholder="ชื่อผู้ใช้ HR" class="flex-1 border rounded-lg px-3 py-2 text-sm">
+                <input id="hr-password" type="password" placeholder="รหัสผ่าน" class="flex-1 border rounded-lg px-3 py-2 text-sm">
+                <button type="submit" class="bg-green-600 text-white px-3 py-2 rounded-lg text-sm hover:bg-green-700">เพิ่ม</button>
+              </form>
+              <div id="hr-list" class="space-y-1 text-sm"></div>
+            </div>
+          </div>
+
+          <div class="space-y-4">
+            <!-- CSV IMPORTER FROM CANVA SHEETS -->
+            <div class="bg-white rounded-xl shadow-sm p-4 border border-gray-100">
+              <h4 class="font-semibold mb-1">นำเข้าข้อมูลจาก Canva Sheets เดิม (.csv)</h4>
+              <p class="text-xs text-gray-500 mb-3">
+                ดาวน์โหลดชีตเดิมจาก Canva เป็นไฟล์ CSV แล้วอัปโหลดที่นี่ ระบบจะแยกนำเข้าตาราง
+                <code>shifts</code>, <code>employees</code>, <code>hr_users</code> และ <code>attendance</code> ให้อัตโนมัติ (รองรับทั้งข้อมูลรายวันและข้อมูลที่บีบอัดไว้)
+              </p>
+              <input id="csv-import-file" type="file" accept=".csv,text/csv" class="block w-full text-xs text-gray-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 mb-3">
+              <button id="btn-import-csv" type="button" onclick="importCanvaCSV()" class="bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-indigo-700 disabled:opacity-50">
+                เริ่มนำเข้าข้อมูล CSV
+              </button>
+              <div id="csv-import-status" class="mt-3 text-xs text-gray-600 whitespace-pre-line"></div>
+            </div>
+
+            <div class="bg-white rounded-xl shadow-sm p-4 border border-gray-100">
+              <h4 class="font-semibold mb-1">การเชื่อมต่อฐานข้อมูล Supabase</h4>
+              <p id="supabase-status-text" class="text-xs text-gray-600 mb-3"></p>
+              <button type="button" onclick="openSetupModal()" class="bg-gray-100 hover:bg-gray-200 text-gray-800 px-3 py-1.5 rounded-lg text-xs font-medium">
+                แก้ไขค่า Supabase URL / Key
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- STAFF MODAL -->
+  <div id="staff-modal" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl p-6 w-full max-w-sm shadow-2xl fade-in">
+      <h3 id="staff-modal-title" class="text-lg font-bold mb-3">เพิ่มบุคลากร</h3>
+      <form id="staff-form" class="space-y-2">
+        <input id="sf-code" type="text" maxlength="6" placeholder="รหัส 6 หลัก" class="w-full border rounded-lg px-3 py-2 text-sm" required>
+        <input id="sf-name" type="text" placeholder="ชื่อ-นามสกุล" class="w-full border rounded-lg px-3 py-2 text-sm" required>
+        <input id="sf-dept" type="text" placeholder="หน่วยงาน" class="w-full border rounded-lg px-3 py-2 text-sm" required>
+        <select id="sf-shift" class="w-full border rounded-lg px-3 py-2 text-sm" required></select>
+        <div class="flex gap-2 pt-2">
+          <button type="submit" class="flex-1 bg-blue-600 text-white py-2 rounded-lg font-medium hover:bg-blue-700">บันทึก</button>
+          <button type="button" onclick="closeModal('staff-modal')" class="flex-1 bg-gray-200 py-2 rounded-lg">ยกเลิก</button>
+        </div>
+        <div id="staff-termination-section" class="hidden pt-2 mt-2 border-t">
+          <div>
+            <label class="text-xs text-gray-500">วันที่ยุติการทำงาน</label>
+            <input id="sf-term-date" type="date" class="w-full border rounded-lg px-3 py-2 text-sm">
+          </div>
+          <button type="button" onclick="terminateStaffFromModal()" class="w-full bg-red-600 text-white py-2 rounded-lg font-medium mt-2 hover:bg-red-700">ยุติการทำงาน (กรณีเลิกจ้าง)</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ATTENDANCE RESET MODAL -->
+  <div id="reset-attendance-modal" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl p-6 w-full max-w-lg shadow-2xl fade-in max-h-[90vh] overflow-y-auto">
+      <h3 class="text-lg font-bold mb-2">รีเซ็ตประวัติการลงเวลา</h3>
+      <p class="text-sm text-gray-600 mb-4">ใช้เขตเวลา Asia/Bangkok และลบเฉพาะข้อมูลในตาราง attendance เท่านั้น ข้อมูลบุคลากร บัญชี กลุ่มเวลา และข้อมูลประเภทอื่นจะไม่ถูกลบ</p>
+      <div class="grid grid-cols-2 gap-2 mb-3">
+        <div>
+          <label for="reset-start" class="text-xs text-gray-500">วันเริ่มต้น</label>
+          <input id="reset-start" type="date" class="w-full border rounded-lg px-2 py-1.5">
+        </div>
+        <div>
+          <label for="reset-end" class="text-xs text-gray-500">วันสิ้นสุด</label>
+          <input id="reset-end" type="date" class="w-full border rounded-lg px-2 py-1.5">
+        </div>
+      </div>
+      <button id="btn-preview-reset" type="button" class="w-full bg-gray-100 hover:bg-gray-200 px-3 py-2 rounded-lg text-sm font-medium">ตรวจสอบระเบียนก่อนลบ</button>
+      <div id="reset-preview" class="hidden mt-3 text-sm"></div>
+      <div id="reset-backup" class="hidden mt-3">
+        <a id="reset-download" class="inline-block bg-blue-600 text-white px-3 py-2 rounded-lg text-sm" download="attendance-backup.json">ดาวน์โหลดไฟล์สำรอง</a>
+        <p class="text-xs text-green-700 mt-1">สร้างข้อมูลสำรองพร้อมดาวน์โหลดแล้ว</p>
+      </div>
+      <div id="reset-confirm-area" class="hidden mt-3 border-t pt-3">
+        <label for="reset-confirm" class="text-xs text-gray-600">พิมพ์ RESET ATTENDANCE เพื่อยืนยันการลบ</label>
+        <input id="reset-confirm" type="text" class="w-full border rounded-lg px-3 py-2 mt-1" autocomplete="off">
+        <button id="btn-confirm-reset" type="button" class="w-full mt-2 bg-red-600 text-white px-3 py-2 rounded-lg font-semibold disabled:opacity-50" disabled>ยืนยันลบประวัติการลงเวลา</button>
+      </div>
+      <p id="reset-result" class="text-sm mt-3" aria-live="polite"></p>
+      <button type="button" onclick="closeModal('reset-attendance-modal')" class="w-full mt-3 bg-gray-200 py-2 rounded-lg">ปิด</button>
+    </div>
+  </div>
+
+  <!-- SHIFT MODAL -->
+  <div id="shift-modal" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl p-6 w-full max-w-sm shadow-2xl fade-in">
+      <h3 id="shift-modal-title" class="text-lg font-bold mb-3">เพิ่มกลุ่มเวลา</h3>
+      <form id="shift-form" class="space-y-2">
+        <input id="sh-name" type="text" placeholder="ชื่อกลุ่ม" class="w-full border rounded-lg px-3 py-2 text-sm" required>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="text-xs text-gray-500">เข้างาน</label>
+            <input id="sh-in" type="time" class="w-full border rounded-lg px-3 py-2 text-sm" required>
+          </div>
+          <div>
+            <label class="text-xs text-gray-500">ออกงาน</label>
+            <input id="sh-out" type="time" class="w-full border rounded-lg px-3 py-2 text-sm" required>
+          </div>
+        </div>
+        <div>
+          <label class="text-xs text-gray-500">เวลาหน่วง (นาที)</label>
+          <input id="sh-grace" type="number" min="0" value="10" class="w-full border rounded-lg px-3 py-2 text-sm">
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="text-xs text-gray-500">OT เริ่ม</label>
+            <input id="sh-ot-start" type="time" class="w-full border rounded-lg px-3 py-2 text-sm">
+          </div>
+          <div>
+            <label class="text-xs text-gray-500">OT สิ้นสุด</label>
+            <input id="sh-ot-end" type="time" class="w-full border rounded-lg px-3 py-2 text-sm">
+          </div>
+        </div>
+        <div>
+          <label class="text-xs text-gray-500">OT สูงสุด (ชั่วโมง)</label>
+          <input id="sh-max-ot" type="number" min="0" value="3" class="w-full border rounded-lg px-3 py-2 text-sm">
+        </div>
+        <label class="flex items-center gap-2 text-sm"><input id="sh-no-ot" type="checkbox"> ไม่มี OT</label>
+        <div class="flex gap-2 pt-2">
+          <button type="submit" class="flex-1 bg-blue-600 text-white py-2 rounded-lg font-medium hover:bg-blue-700">บันทึก</button>
+          <button type="button" onclick="closeModal('shift-modal')" class="flex-1 bg-gray-200 py-2 rounded-lg">ยกเลิก</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- EDIT TIME MODAL -->
+  <div id="edit-time-modal" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl p-6 w-full max-w-sm shadow-2xl fade-in">
+      <h3 class="text-lg font-bold mb-3">แก้ไขเวลา</h3>
+      <form id="edit-time-form" class="space-y-2">
+        <div>
+          <label class="text-xs text-gray-500">เวลาเข้า</label>
+          <input id="et-in" type="time" class="w-full border rounded-lg px-3 py-2 text-sm">
+        </div>
+        <div>
+          <label class="text-xs text-gray-500">เวลาออก</label>
+          <input id="et-out" type="time" class="w-full border rounded-lg px-3 py-2 text-sm">
+        </div>
+        <div class="flex gap-2 pt-2">
+          <button type="submit" class="flex-1 bg-blue-600 text-white py-2 rounded-lg font-medium hover:bg-blue-700">บันทึก</button>
+          <button type="button" onclick="closeModal('edit-time-modal')" class="flex-1 bg-gray-200 py-2 rounded-lg">ยกเลิก</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+<script>
+// ============================================================
+// SUPABASE CONNECTION & CONFIG
+// ============================================================
+let sb = null;
+let employeesCache = [];
+let shiftsCache = [];
+let hrUsersCache = [];
+let currentLogsCache = [];
+let adminPassCache = '123456';
+let currentUser = null; // { role: 'admin'|'hr', username }
+let editingRecord = null;
+let editingStaff = null;
+let editingShift = null;
+const dashboardRefreshInterval = 30000;
+
+function getSupabaseConfig() {
+  const cfg = window.APP_CONFIG || {};
+  const url = (cfg.SUPABASE_URL || localStorage.getItem('wm_supabase_url') || '').trim();
+  const key = (cfg.SUPABASE_ANON_KEY || localStorage.getItem('wm_supabase_key') || '').trim();
+  return { url, key };
+}
+
+function initSupabaseClient() {
+  const { url, key } = getSupabaseConfig();
+  const banner = document.getElementById('db-connection-banner');
+  const statusText = document.getElementById('supabase-status-text');
+  if (!url || !key) {
+    sb = null;
+    banner?.classList.remove('hidden');
+    if (statusText) statusText.textContent = 'ยังไม่ได้ตั้งค่า Supabase URL / Key';
+    return false;
+  }
+  try {
+    sb = window.supabase.createClient(url, key);
+    banner?.classList.add('hidden');
+    if (statusText) statusText.textContent = `เชื่อมต่อแล้ว: ${url}`;
+    return true;
+  } catch (err) {
+    console.error('Supabase init error:', err);
+    sb = null;
+    banner?.classList.remove('hidden');
+    return false;
+  }
+}
+
+window.openSetupModal = function() {
+  const { url, key } = getSupabaseConfig();
+  document.getElementById('setup-url').value = url;
+  document.getElementById('setup-key').value = key;
+  document.getElementById('setup-modal').classList.remove('hidden');
+};
+
+document.getElementById('setup-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const url = document.getElementById('setup-url').value.trim();
+  const key = document.getElementById('setup-key').value.trim();
+  if (!url || !key) { toast('กรุณากรอก URL และ Key ให้ครบ', 'error'); return; }
+  localStorage.setItem('wm_supabase_url', url);
+  localStorage.setItem('wm_supabase_key', key);
+  closeModal('setup-modal');
+  if (initSupabaseClient()) {
+    toast('เชื่อมต่อ Supabase สำเร็จ');
+    await bootstrapData();
+    if (currentUser) await refreshDashboard();
+  } else {
+    toast('ตั้งค่า Supabase ไม่ถูกต้อง', 'error');
+  }
+});
+
+// Helper: ดึงข้อมูลแบบแบ่งหน้าอัตโนมัติ (Page Size 1,000) ป้องกันปัญหาข้อมูลเกิน 1,000 แถว
+async function fetchAllPaginated(queryFactory) {
+  if (!sb) throw new Error('ยังไม่ได้เชื่อมต่อ Supabase');
+  const PAGE_SIZE = 1000;
+  let all = [];
+  let from = 0;
+  while (true) {
+    const { data, error } = await queryFactory().range(from, from + PAGE_SIZE - 1);
+    if (error) throw error;
+    if (!data || data.length === 0) break;
+    all = all.concat(data);
+    if (data.length < PAGE_SIZE) break;
+    from += PAGE_SIZE;
+  }
+  return all;
+}
+
+// ============================================================
+// HELPERS & CLOCK (Asia/Bangkok)
+// ============================================================
+function escapeHtml(str) {
+  return String(str ?? '').replace(/[&<>"']/g, s => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[s]));
+}
+
+function bangkokParts() {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+  }).formatToParts(new Date());
+  return Object.fromEntries(parts.filter(p => p.type !== 'literal').map(p => [p.type, p.value]));
+}
+
+function todayStr() {
+  const now = bangkokParts();
+  return `${now.year}-${now.month}-${now.day}`;
+}
+
+function nowTimeStr() {
+  const now = bangkokParts();
+  return `${now.hour}:${now.minute}`;
+}
+
+function toast(msg, type = 'success') {
+  const el = document.createElement('div');
+  el.className = `toast toast-${type}`;
+  el.textContent = msg;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 3000);
+}
+
+window.closeModal = function(id) {
+  document.getElementById(id).classList.add('hidden');
+};
+
+function updateClock() {
+  const now = new Date();
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
+  }).formatToParts(now);
+  const clock = Object.fromEntries(parts.filter(p => p.type !== 'literal').map(p => [p.type, p.value]));
+  document.getElementById('current-time').textContent = `${clock.hour}:${clock.minute}:${clock.second}`;
+  document.getElementById('current-date').textContent = new Intl.DateTimeFormat('th-TH', {
+    timeZone: 'Asia/Bangkok', year: 'numeric', month: 'long', day: 'numeric', weekday: 'long'
+  }).format(now);
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// ============================================================
+// DATA LOADERS (Query แยกตาราง & กรองตามวันที่)
+// ============================================================
+async function loadShifts() {
+  if (!sb) return [];
+  const { data, error } = await sb.from('shifts').select('*').order('shift_group', { ascending: true });
+  if (error) throw error;
+  shiftsCache = data || [];
+  return shiftsCache;
+}
+
+async function loadEmployees() {
+  if (!sb) return [];
+  employeesCache = await fetchAllPaginated(() =>
+    sb.from('employees').select('*').order('employee_code', { ascending: true })
+  );
+  return employeesCache;
+}
+
+async function loadHRUsers() {
+  if (!sb) return [];
+  const { data, error } = await sb.from('hr_users').select('*').order('username', { ascending: true });
+  if (error) throw error;
+  hrUsersCache = data || [];
+  return hrUsersCache;
+}
+
+async function loadAdminPass() {
+  if (!sb) return adminPassCache;
+  const { data, error } = await sb.from('app_settings').select('value').eq('key', 'admin_pass').maybeSingle();
+  if (!error && data?.value) {
+    adminPassCache = data.value;
+  }
+  return adminPassCache;
+}
+
+// ดึงประวัติลงเวลาเฉพาะวันที่เลือก (.eq('date', dateStr))
+async function loadAttendanceByDate(dateStr) {
+  if (!sb) return [];
+  return await fetchAllPaginated(() =>
+    sb.from('attendance')
+      .select('*')
+      .eq('date', dateStr)
+      .order('clock_in', { ascending: true })
+  );
+}
+
+// ดึงประวัติลงเวลาตามช่วงวันที่สำหรับรายงาน (.gte / .lte + pagination)
+async function loadAttendanceByRange(startDate, endDate) {
+  if (!sb) return [];
+  return await fetchAllPaginated(() =>
+    sb.from('attendance')
+      .select('*')
+      .gte('date', startDate)
+      .lte('date', endDate)
+      .order('date', { ascending: true })
+  );
+}
+
+async function bootstrapData() {
+  if (!sb) return;
+  try {
+    await Promise.all([loadShifts(), loadEmployees(), loadHRUsers(), loadAdminPass()]);
+    checkPastClockOuts();
+  } catch (err) {
+    console.error('Bootstrap error:', err);
+    toast('เชื่อมต่อฐานข้อมูลไม่สำเร็จ: ' + (err.message || 'กรุณาตรวจสอบ Supabase URL/Key'), 'error');
+  }
+}
+
+// ============================================================
+// AUTO CLOCK-OUT (23:59 Bangkok Time)
+// ============================================================
+let lastAutoClockOutTime = null;
+
+async function autoClockOut() {
+  if (!sb) return;
+  const now = bangkokParts();
+  if (now.hour === '23' && now.minute === '59') {
+    const today = todayStr();
+    const currentMinute = `${today}-23:59`;
+    if (lastAutoClockOutTime === currentMinute) return;
+    lastAutoClockOutTime = currentMinute;
+
+    try {
+      const { data, error } = await sb.from('attendance')
+        .select('*')
+        .eq('date', today)
+        .neq('clock_in', '')
+        .or('clock_out.is.null,clock_out.eq.');
+      if (error || !data?.length) return;
+
+      for (const rec of data) {
+        const updated = {
+          ...rec,
+          clock_out: '23:59',
+          is_edited: true,
+          edited_at: new Date().toLocaleString('th-TH'),
+          edited_by: 'SYSTEM'
+        };
+        recalcRecord(updated);
+        await sb.from('attendance').update({
+          clock_out: updated.clock_out,
+          status: updated.status,
+          ot_hours: updated.ot_hours,
+          work_days: updated.work_days,
+          is_edited: true,
+          edited_at: updated.edited_at,
+          edited_by: 'SYSTEM'
+        }).eq('id', rec.id);
+      }
+    } catch (err) {
+      console.error('autoClockOut error:', err);
+    }
+  }
+}
+
+async function checkPastClockOuts() {
+  if (!sb) return;
+  const today = todayStr();
+  try {
+    const { data, error } = await sb.from('attendance')
+      .select('*')
+      .lt('date', today)
+      .neq('clock_in', '')
+      .or('clock_out.is.null,clock_out.eq.')
+      .limit(500);
+    if (error || !data?.length) return;
+
+    for (const rec of data) {
+      const updated = {
+        ...rec,
+        clock_out: '23:59',
+        is_edited: true,
+        edited_at: new Date().toLocaleString('th-TH'),
+        edited_by: 'SYSTEM'
+      };
+      recalcRecord(updated);
+      await sb.from('attendance').update({
+        clock_out: updated.clock_out,
+        status: updated.status,
+        ot_hours: updated.ot_hours,
+        work_days: updated.work_days,
+        is_edited: true,
+        edited_at: updated.edited_at,
+        edited_by: 'SYSTEM'
+      }).eq('id', rec.id);
+    }
+  } catch (err) {
+    console.error('checkPastClockOuts error:', err);
+  }
+}
+
+// ============================================================
+// CALCULATION LOGIC (คงสูตรคำนวณเดิม 100%)
+// ============================================================
+function timeToMin(t) {
+  if (!t) return null;
+  const [h, m] = t.split(':').map(Number);
+  if (Number.isNaN(h) || Number.isNaN(m)) return null;
+  return h * 60 + m;
+}
+
+function parseTimeToMinutes(time) {
+  if (!time || time === '-' || String(time).trim() === '') return null;
+  const parts = String(time).split(':');
+  if (parts.length < 2) return null;
+  const hour = Number(parts[0]);
+  const minute = Number(parts[1]);
+  if (Number.isNaN(hour) || Number.isNaN(minute)) return null;
+  return hour * 60 + minute;
+}
+
+function calculateWorkDay(checkIn, checkOut, shiftData = {}, isAutoCheckout = false) {
+  const startTime = shiftData.startTime || '08:00';
+  const endTime = shiftData.endTime || '17:00';
+  const fullDayMinutes = (shiftData.fullDayHours || 9) * 60;
+
+  const inMinute = parseTimeToMinutes(checkIn);
+  const outMinute = parseTimeToMinutes(checkOut);
+  const startMinute = parseTimeToMinutes(startTime);
+  const endMinute = parseTimeToMinutes(endTime);
+
+  if (inMinute === null && outMinute === null) {
+    return { presentDay: 0, absentDay: 1 };
+  }
+  if (inMinute === null || outMinute === null) {
+    return { presentDay: 0.5, absentDay: 0 };
+  }
+
+  let workedMinutes = outMinute - inMinute;
+  if (workedMinutes < 0) workedMinutes += 24 * 60;
+
+  const lateMinutes = Math.max(0, inMinute - startMinute);
+  let earlyLeaveMinutes = 0;
+  if (!isAutoCheckout) {
+    earlyLeaveMinutes = Math.max(0, endMinute - outMinute);
+  }
+
+  let presentDay = 1;
+  if (workedMinutes < fullDayMinutes || lateMinutes >= 60 || earlyLeaveMinutes >= 60) {
+    presentDay = 0.5;
+  }
+  return { presentDay, absentDay: 0 };
+}
+
+function recalcRecord(rec) {
+  const shift = shiftsCache.find(s => s.shift_group === rec.shift_group);
+  if (!shift || !rec.clock_in) {
+    rec.status = rec.clock_in ? 'ปกติ' : '';
+    rec.ot_hours = 0;
+    rec.work_days = rec.clock_in ? 0.5 : 0;
+    return;
+  }
+
+  const shiftIn = timeToMin(shift.clock_in);
+  const grace = Number(shift.grace_minutes) || 0;
+  const actualIn = timeToMin(rec.clock_in);
+
+  rec.status = actualIn > shiftIn + grace ? 'มาสาย' : 'ปกติ';
+
+  const isAutoCheckout = rec.edited_by === 'SYSTEM' && rec.clock_out === '23:59';
+  const workDayResult = calculateWorkDay(rec.clock_in, rec.clock_out, {
+    startTime: shift.clock_in,
+    endTime: shift.clock_out,
+    fullDayHours: 9
+  }, isAutoCheckout);
+  rec.work_days = workDayResult.presentDay;
+
+  rec.ot_hours = 0;
+  const noOt = shift.no_ot === true || shift.no_ot === 'true';
+  if (rec.clock_in && rec.clock_out && shift.ot_start && shift.ot_end && !noOt) {
+    const otStart = timeToMin(shift.ot_start);
+    const otEnd = timeToMin(shift.ot_end);
+    const actualOut = timeToMin(rec.clock_out);
+    const otBegin = Math.max(actualIn, otStart);
+    const otFinish = Math.min(actualOut, otEnd);
+    if (otFinish > otBegin) {
+      const otMin = otFinish - otBegin;
+      let otHrs = Math.floor(otMin / 60);
+      const maxOt = Number(shift.max_ot_hours) || 99;
+      otHrs = Math.min(otHrs, maxOt);
+      rec.ot_hours = otHrs;
+    }
+  }
+}
+
+// ============================================================
+// PUBLIC PAGE: CLOCK-IN & CLOCK-OUT
+// ============================================================
+const empCodeInput = document.getElementById('emp-code');
+
+async function findEmployeeByCode(code) {
+  let emp = employeesCache.find(e => e.employee_code === code);
+  if (!emp && sb) {
+    const { data } = await sb.from('employees').select('*').eq('employee_code', code).maybeSingle();
+    if (data) {
+      emp = data;
+      employeesCache.push(data);
+    }
+  }
+  return emp || null;
+}
+
+empCodeInput.addEventListener('input', async () => {
+  const code = empCodeInput.value.replace(/\D/g, '').slice(0, 6);
+  empCodeInput.value = code;
+  const info = document.getElementById('emp-info');
+  if (code.length === 6) {
+    const emp = await findEmployeeByCode(code);
+    if (emp) {
+      document.getElementById('emp-name-display').textContent = emp.employee_name;
+      document.getElementById('emp-dept-display').textContent = emp.department + (emp.is_terminated ? ' (ยุติการทำงาน)' : '');
+      info.classList.remove('hidden');
+    } else {
+      info.classList.add('hidden');
+    }
+  } else {
+    info.classList.add('hidden');
+  }
+});
+
+function showClockStatus(msg) {
+  const el = document.getElementById('clock-status');
+  el.textContent = msg;
+  el.classList.toggle('hidden', !msg);
+}
+
+document.getElementById('btn-clock-in').addEventListener('click', async (event) => {
+  const button = event.currentTarget;
+  if (button.disabled) return;
+  if (!sb) { openSetupModal(); return; }
+  button.disabled = true;
+
+  try {
+    const code = empCodeInput.value.trim();
+    const emp = await findEmployeeByCode(code);
+    if (!emp) { toast('ไม่พบรหัสนี้', 'error'); return; }
+    if (emp.is_terminated) { toast('บุคลากรนี้ยุติการทำงานแล้ว', 'error'); return; }
+
+    const today = todayStr();
+    showClockStatus('กำลังบันทึกข้อมูล...');
+
+    const { data: existing, error: checkErr } = await sb.from('attendance')
+      .select('*')
+      .eq('employee_code', code)
+      .eq('date', today)
+      .maybeSingle();
+
+    if (checkErr) throw checkErr;
+    if (existing && existing.clock_in) {
+      showClockStatus('');
+      toast('ลงเวลาเข้าแล้ววันนี้', 'error');
+      return;
+    }
+
+    const clockInTime = nowTimeStr();
+    const rec = {
+      employee_code: code,
+      employee_name: emp.employee_name,
+      department: emp.department,
+      shift_group: emp.shift_group,
+      date: today,
+      clock_in: clockInTime,
+      clock_out: '',
+      status: '',
+      ot_hours: 0,
+      work_days: 0.5,
+      is_edited: false,
+      edited_at: '',
+      edited_by: ''
+    };
+    recalcRecord(rec);
+
+    const { error: insErr } = await sb.from('attendance').upsert(rec, { onConflict: 'employee_code,date' });
+    if (insErr) throw insErr;
+
+    showClockStatus('บันทึกสำเร็จ! เข้างานเวลา ' + clockInTime);
+    toast('บันทึกเข้างานสำเร็จ');
+    empCodeInput.value = '';
+    document.getElementById('emp-info').classList.add('hidden');
+  } catch (err) {
+    console.error('Clock-in error:', err);
+    showClockStatus('');
+    toast('เกิดข้อผิดพลาด: ' + (err.message || 'บันทึกไม่สำเร็จ'), 'error');
+  } finally {
+    button.disabled = false;
+  }
+});
+
+document.getElementById('btn-clock-out').addEventListener('click', async (event) => {
+  const button = event.currentTarget;
+  if (button.disabled) return;
+  if (!sb) { openSetupModal(); return; }
+  button.disabled = true;
+
+  try {
+    const code = empCodeInput.value.trim();
+    const emp = await findEmployeeByCode(code);
+    if (!emp) { toast('ไม่พบรหัสนี้', 'error'); return; }
+
+    const today = todayStr();
+    showClockStatus('กำลังบันทึกข้อมูล...');
+
+    const { data: existing, error: checkErr } = await sb.from('attendance')
+      .select('*')
+      .eq('employee_code', code)
+      .eq('date', today)
+      .maybeSingle();
+
+    if (checkErr) throw checkErr;
+    if (!existing || !existing.clock_in) {
+      showClockStatus('');
+      toast('ยังไม่ได้ลงเวลาเข้า', 'error');
+      return;
+    }
+    if (existing.clock_out) {
+      showClockStatus('');
+      toast('ลงเวลาออกแล้ววันนี้', 'error');
+      return;
+    }
+
+    const updated = { ...existing, clock_out: nowTimeStr() };
+    recalcRecord(updated);
+
+    const { error: updErr } = await sb.from('attendance')
+      .update({
+        clock_out: updated.clock_out,
+        status: updated.status,
+        ot_hours: updated.ot_hours,
+        work_days: updated.work_days
+      })
+      .eq('id', existing.id);
+
+    if (updErr) throw updErr;
+
+    showClockStatus('บันทึกสำเร็จ! ออกงานเวลา ' + updated.clock_out);
+    toast('บันทึกออกงานสำเร็จ');
+    empCodeInput.value = '';
+    document.getElementById('emp-info').classList.add('hidden');
+  } catch (err) {
+    console.error('Clock-out error:', err);
+    showClockStatus('');
+    toast('เกิดข้อผิดพลาด: ' + (err.message || 'บันทึกไม่สำเร็จ'), 'error');
+  } finally {
+    button.disabled = false;
+  }
+});
+
+// ============================================================
+// LOGIN & TABS
+// ============================================================
+document.getElementById('admin-login-btn').addEventListener('click', () => {
+  if (!sb) { openSetupModal(); return; }
+  document.getElementById('login-modal').classList.remove('hidden');
+  document.getElementById('login-user').focus();
+});
+document.getElementById('login-cancel').addEventListener('click', () => closeModal('login-modal'));
+
+document.getElementById('login-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const user = document.getElementById('login-user').value.trim();
+  const pass = document.getElementById('login-pass').value;
+  const errEl = document.getElementById('login-error');
+
+  try {
+    await Promise.all([loadAdminPass(), loadHRUsers()]);
+  } catch (err) {
+    console.warn('Could not refresh auth tables:', err);
+  }
+
+  if (user === 'admin' && pass === adminPassCache) {
+    currentUser = { role: 'admin', username: 'admin' };
+  } else {
+    const hr = hrUsersCache.find(h => h.username === user && h.password === pass);
+    if (hr) currentUser = { role: 'hr', username: user };
+    else {
+      errEl.textContent = 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง';
+      errEl.classList.remove('hidden');
+      return;
+    }
+  }
+
+  errEl.classList.add('hidden');
+  closeModal('login-modal');
+  document.getElementById('login-user').value = '';
+  document.getElementById('login-pass').value = '';
+  showAdmin();
+});
+
+document.getElementById('btn-logout').addEventListener('click', () => {
+  currentUser = null;
+  document.getElementById('admin-page').classList.add('hidden');
+  document.getElementById('public-page').classList.remove('hidden');
+});
+
+function showAdmin() {
+  document.getElementById('public-page').classList.add('hidden');
+  document.getElementById('admin-page').classList.remove('hidden');
+  document.getElementById('user-role-badge').textContent = currentUser.role === 'admin' ? 'Admin' : 'HR';
+  document.querySelectorAll('.admin-only').forEach(el => {
+    el.style.display = currentUser.role === 'admin' ? '' : 'none';
+  });
+  switchTab('dashboard');
+  refreshDashboard();
+}
+
+document.querySelectorAll('.admin-tab').forEach(btn => {
+  btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+});
+
+function switchTab(tab) {
+  document.querySelectorAll('.admin-tab').forEach(b => b.classList.remove('tab-active'));
+  document.querySelector(`.admin-tab[data-tab="${tab}"]`)?.classList.add('tab-active');
+  document.querySelectorAll('.tab-content').forEach(s => s.classList.add('hidden'));
+  document.getElementById('tab-' + tab)?.classList.remove('hidden');
+
+  if (tab === 'logs') renderLogs();
+  if (tab === 'staff') renderStaff();
+  if (tab === 'shifts') renderShifts();
+  if (tab === 'settings') renderHRList();
+  if (tab === 'reports') populateReportShiftSelect();
+}
+
+// ============================================================
+// RENDER: DASHBOARD, STAFF, SHIFTS, LOGS
+// ============================================================
+let refreshInFlight = false;
+window.refreshDashboard = async function() {
+  if (!sb || refreshInFlight) return;
+  refreshInFlight = true;
+  try {
+    const today = todayStr();
+    const [emps, shifts, todayAtt] = await Promise.all([
+      loadEmployees(),
+      loadShifts(),
+      loadAttendanceByDate(today)
+    ]);
+
+    const activeEmps = emps.filter(e => !e.is_terminated);
+    document.getElementById('stat-total').textContent = activeEmps.length;
+    document.getElementById('stat-present').textContent = todayAtt.length;
+    document.getElementById('stat-late').textContent = todayAtt.filter(a => a.status === 'มาสาย').length;
+    document.getElementById('stat-absent').textContent = Math.max(0, activeEmps.length - todayAtt.length);
+    document.getElementById('today-count-badge').textContent = `ทั้งหมด ${todayAtt.length} รายการ`;
+
+    const listEl = document.getElementById('today-list');
+    listEl.innerHTML = todayAtt.length
+      ? todayAtt.map(a => `
+        <div class="flex justify-between py-1.5 border-b border-gray-100">
+          <span><span class="font-mono text-gray-500 mr-2">${escapeHtml(a.employee_code)}</span>${escapeHtml(a.employee_name)}</span>
+          <span class="text-gray-500">${escapeHtml(a.clock_in || '-')} - ${escapeHtml(a.clock_out || '-')}</span>
+          <span class="${a.status === 'มาสาย' ? 'text-orange-500' : 'text-green-600'} text-xs font-medium">${escapeHtml(a.status || '-')}</span>
+        </div>`).join('')
+      : '<p class="text-gray-400">ยังไม่มีข้อมูลวันนี้</p>';
+
+    renderStaff();
+    renderShifts();
+    if (!document.getElementById('tab-logs').classList.contains('hidden')) {
+      await renderLogs();
+    }
+    renderHRList();
+    lucide.createIcons();
+  } catch (err) {
+    console.error('refreshDashboard error:', err);
+    toast('ไม่สามารถโหลดข้อมูลล่าสุดได้: ' + (err.message || ''), 'error');
+  } finally {
+    refreshInFlight = false;
+  }
+};
+
+window.refreshStaffTab = async function() {
+  const loadingEl = document.getElementById('staff-loading');
+  const errorEl = document.getElementById('staff-error');
+  const tableEl = document.getElementById('staff-table-container');
+  loadingEl.classList.remove('hidden');
+  errorEl.classList.add('hidden');
+  tableEl.classList.add('hidden');
+  try {
+    await Promise.all([loadEmployees(), loadShifts()]);
+    renderStaff();
+  } catch (err) {
+    loadingEl.classList.add('hidden');
+    errorEl.classList.remove('hidden');
+    document.getElementById('staff-error-detail').textContent = err.message || 'เกิดข้อผิดพลาดขณะเชื่อมต่อฐานข้อมูล';
+  }
+};
+
+function renderStaff() {
+  const q = (document.getElementById('staff-search')?.value || '').trim().toLowerCase();
+  const emps = q
+    ? employeesCache.filter(e =>
+        (e.employee_code || '').toLowerCase().includes(q) ||
+        (e.employee_name || '').toLowerCase().includes(q) ||
+        (e.department || '').toLowerCase().includes(q) ||
+        (e.shift_group || '').toLowerCase().includes(q))
+    : employeesCache;
+
+  const loadingEl = document.getElementById('staff-loading');
+  const errorEl = document.getElementById('staff-error');
+  const emptyEl = document.getElementById('staff-empty');
+  const tableContainerEl = document.getElementById('staff-table-container');
+  const tbody = document.getElementById('staff-table-body');
+
+  loadingEl.classList.add('hidden');
+  errorEl.classList.add('hidden');
+  emptyEl.classList.add('hidden');
+  tableContainerEl.classList.add('hidden');
+
+  if (!emps.length) {
+    emptyEl.classList.remove('hidden');
+    return;
+  }
+
+  tbody.innerHTML = emps.map(e => {
+    const statusDisplay = e.is_terminated
+      ? '<span class="px-2 py-1 rounded-full bg-red-100 text-red-700 text-xs font-medium">ยุติการทำงาน</span>'
+      : '<span class="px-2 py-1 rounded-full bg-green-100 text-green-700 text-xs font-medium">ปกติ</span>';
+    const actions = currentUser?.role === 'admin'
+      ? `<button onclick="editStaff('${e.id}')" class="text-blue-600 hover:underline text-xs mr-2">แก้ไข</button>` +
+        (!e.is_terminated ? `<button onclick="terminateStaff('${e.id}')" class="text-amber-600 hover:underline text-xs mr-2">ยุติการทำงาน</button>` : '') +
+        `<button onclick="deleteStaff('${e.id}')" class="text-red-600 hover:underline text-xs">ลบ</button>`
+      : '';
+    return `<tr class="border-b hover:bg-gray-50 ${e.is_terminated ? 'opacity-60' : ''}">
+      <td class="px-3 py-2 font-mono">${escapeHtml(e.employee_code)}</td>
+      <td class="px-3 py-2">${escapeHtml(e.employee_name)}</td>
+      <td class="px-3 py-2">${escapeHtml(e.department)}</td>
+      <td class="px-3 py-2">${escapeHtml(e.shift_group)}</td>
+      <td class="px-3 py-2">${statusDisplay}</td>
+      <td class="px-3 py-2 text-center admin-only">${actions}</td>
+    </tr>`;
+  }).join('');
+
+  tableContainerEl.classList.remove('hidden');
+}
+
+document.getElementById('staff-search')?.addEventListener('input', renderStaff);
+
+function renderShifts() {
+  const el = document.getElementById('shift-list');
+  el.innerHTML = shiftsCache.map(s => {
+    const noOt = s.no_ot === true || s.no_ot === 'true';
+    const actions = currentUser?.role === 'admin'
+      ? `<div class="flex gap-2">
+          <button onclick="editShift('${s.id}')" class="text-blue-600 hover:underline text-xs">แก้ไข</button>
+          <button onclick="deleteShift('${s.id}')" class="text-red-600 hover:underline text-xs">ลบ</button>
+        </div>`
+      : '';
+    return `<div class="bg-white rounded-xl shadow-sm p-4 border border-gray-100">
+      <div class="flex justify-between items-start">
+        <div>
+          <h4 class="font-semibold text-gray-800">${escapeHtml(s.shift_group)}</h4>
+          <p class="text-sm text-gray-600">เข้า ${escapeHtml(s.clock_in)} - ออก ${escapeHtml(s.clock_out)} | หน่วง ${s.grace_minutes || 0} นาที</p>
+          <p class="text-sm text-gray-500">${noOt ? 'ไม่มี OT' : `OT: ${escapeHtml(s.ot_start)}-${escapeHtml(s.ot_end)} (สูงสุด ${s.max_ot_hours} ชม.)`}</p>
+        </div>
+        ${actions}
+      </div>
+    </div>`;
+  }).join('') || '<p class="text-gray-400">ยังไม่มีกลุ่มเวลา</p>';
+}
+
+// ============================================================
+// LOGS TAB — Query เฉพาะวันที่เลือก (.eq('date', dateFilter))
+// ============================================================
+window.renderLogs = async function() {
+  if (!sb) return;
+  const dateInput = document.getElementById('log-date-filter');
+  const dateFilter = dateInput.value || todayStr();
+  if (!dateInput.value) dateInput.value = dateFilter;
+
+  const tbody = document.getElementById('logs-table-body');
+  const countBadge = document.getElementById('logs-count-badge');
+  tbody.innerHTML = '<tr><td colspan="9" class="text-center py-6 text-gray-400">กำลังโหลดข้อมูล...</td></tr>';
+
+  try {
+    currentLogsCache = await loadAttendanceByDate(dateFilter);
+    renderLogsTable();
+  } catch (err) {
+    console.error('renderLogs error:', err);
+    tbody.innerHTML = `<tr><td colspan="9" class="text-center py-6 text-red-500">โหลดข้อมูลไม่สำเร็จ: ${escapeHtml(err.message)}</td></tr>`;
+    if (countBadge) countBadge.textContent = '';
+  }
+};
+
+function renderLogsTable() {
+  const dateFilter = document.getElementById('log-date-filter').value || todayStr();
+  const today = todayStr();
+  const q = (document.getElementById('log-search')?.value || '').trim().toLowerCase();
+  const logs = q
+    ? currentLogsCache.filter(l =>
+        (l.employee_code || '').toLowerCase().includes(q) ||
+        (l.employee_name || '').toLowerCase().includes(q) ||
+        (l.department || '').toLowerCase().includes(q))
+    : currentLogsCache;
+
+  const countBadge = document.getElementById('logs-count-badge');
+  if (countBadge) countBadge.textContent = `พบ ${logs.length} รายการ`;
+
+  const tbody = document.getElementById('logs-table-body');
+  tbody.innerHTML = logs.map(l => {
+    let clockOut = '-';
+    if (l.clock_out) clockOut = l.clock_out;
+    else if (l.clock_in && dateFilter < today) clockOut = '23:59';
+
+    const adminActions = currentUser?.role === 'admin'
+      ? `<button onclick="editTime('${l.id}')" class="text-blue-600 hover:underline text-xs mr-2">แก้ไข</button>` +
+        `<button onclick="deleteLog('${l.id}')" class="text-red-600 hover:underline text-xs">ลบ</button>`
+      : '';
+    const editedTag = l.is_edited ? `<div class="text-[11px] text-purple-500">(แก้ไข ${escapeHtml(l.edited_at)})</div>` : '';
+
+    return `<tr class="border-b hover:bg-gray-50">
+      <td class="px-3 py-2 font-mono">${escapeHtml(l.employee_code)}</td>
+      <td class="px-3 py-2">${escapeHtml(l.employee_name)}</td>
+      <td class="px-3 py-2">${escapeHtml(l.date)}</td>
+      <td class="px-3 py-2 text-center">${escapeHtml(l.clock_in || '-')}</td>
+      <td class="px-3 py-2 text-center">${escapeHtml(clockOut)}</td>
+      <td class="px-3 py-2 text-center"><span class="${l.status === 'มาสาย' ? 'text-orange-500' : 'text-green-600'} font-medium">${escapeHtml(l.status || '-')}</span></td>
+      <td class="px-3 py-2 text-center">${l.ot_hours || 0}</td>
+      <td class="px-3 py-2 text-center">${l.work_days || 0}</td>
+      <td class="px-3 py-2 text-center admin-only">${adminActions}${editedTag}</td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="9" class="text-center py-6 text-gray-400">ไม่มีข้อมูลในวันที่เลือก</td></tr>';
+}
+
+document.getElementById('log-date-filter').addEventListener('change', renderLogs);
+document.getElementById('log-search')?.addEventListener('input', renderLogsTable);
+
+// ============================================================
+// STAFF CRUD (Supabase employees table)
+// ============================================================
+function populateShiftSelect(id) {
+  const sel = document.getElementById(id);
+  sel.innerHTML = '<option value="">เลือกกลุ่มเวลา</option>' +
+    shiftsCache.map(s => `<option value="${escapeHtml(s.shift_group)}">${escapeHtml(s.shift_group)}</option>`).join('');
+}
+
+document.getElementById('btn-add-staff').addEventListener('click', () => {
+  editingStaff = null;
+  document.getElementById('staff-modal-title').textContent = 'เพิ่มบุคลากร';
+  document.getElementById('staff-form').reset();
+  document.getElementById('staff-termination-section').classList.add('hidden');
+  populateShiftSelect('sf-shift');
+  document.getElementById('staff-modal').classList.remove('hidden');
+});
+
+document.getElementById('staff-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const submitButton = e.submitter || e.currentTarget.querySelector('button[type="submit"]');
+  const code = document.getElementById('sf-code').value.trim();
+  const name = document.getElementById('sf-name').value.trim();
+  const department = document.getElementById('sf-dept').value.trim();
+  const shiftGroup = document.getElementById('sf-shift').value.trim();
+
+  if (!/^\d{6}$/.test(code)) { toast('กรุณากรอกรหัสบุคลากร 6 หลัก', 'error'); return; }
+  if (!name) { toast('กรุณากรอกชื่อ-นามสกุล', 'error'); return; }
+  if (!department) { toast('กรุณากรอกหน่วยงาน', 'error'); return; }
+  if (!shiftGroup) { toast('กรุณาเลือกกลุ่มเวลา', 'error'); return; }
+
+  submitButton.disabled = true;
+  try {
+    if (editingStaff) {
+      const { error } = await sb.from('employees').update({
+        employee_code: code,
+        employee_name: name,
+        department,
+        shift_group: shiftGroup
+      }).eq('id', editingStaff.id);
+      if (error) throw error;
+      toast('แก้ไขบุคลากรสำเร็จ');
+    } else {
+      const { error } = await sb.from('employees').insert({
+        employee_code: code,
+        employee_name: name,
+        department,
+        shift_group: shiftGroup,
+        start_date: todayStr(),
+        is_terminated: false
+      });
+      if (error) throw error;
+      toast('เพิ่มบุคลากรสำเร็จ');
+    }
+    closeModal('staff-modal');
+    editingStaff = null;
+    await loadEmployees();
+    renderStaff();
+  } catch (err) {
+    toast('บันทึกไม่สำเร็จ: ' + (err.message || ''), 'error');
+  } finally {
+    submitButton.disabled = false;
+  }
+});
+
+window.editStaff = function(id) {
+  const emp = employeesCache.find(r => r.id === id);
+  if (!emp) return;
+  editingStaff = emp;
+  document.getElementById('staff-modal-title').textContent = 'แก้ไขบุคลากร';
+  document.getElementById('sf-code').value = emp.employee_code;
+  document.getElementById('sf-name').value = emp.employee_name;
+  document.getElementById('sf-dept').value = emp.department;
+  populateShiftSelect('sf-shift');
+  document.getElementById('sf-shift').value = emp.shift_group;
+
+  const termSection = document.getElementById('staff-termination-section');
+  if (emp.is_terminated) {
+    termSection.classList.remove('hidden');
+    document.getElementById('sf-term-date').value = emp.termination_date || '';
+  } else {
+    termSection.classList.add('hidden');
+    document.getElementById('sf-term-date').value = '';
+  }
+  document.getElementById('staff-modal').classList.remove('hidden');
+};
+
+window.terminateStaff = function(id) {
+  editStaff(id);
+  document.getElementById('staff-termination-section').classList.remove('hidden');
+};
+
+window.terminateStaffFromModal = async function() {
+  if (!editingStaff) return;
+  const termDate = document.getElementById('sf-term-date').value;
+  if (!termDate) { toast('กรุณาเลือกวันที่ยุติการทำงาน', 'error'); return; }
+  try {
+    const { error } = await sb.from('employees')
+      .update({ is_terminated: true, termination_date: termDate })
+      .eq('id', editingStaff.id);
+    if (error) throw error;
+    toast('ยุติการทำงานสำเร็จ');
+    closeModal('staff-modal');
+    await loadEmployees();
+    renderStaff();
+  } catch (err) {
+    toast('เกิดข้อผิดพลาด: ' + (err.message || ''), 'error');
+  }
+};
+
+window.deleteStaff = async function(id) {
+  const emp = employeesCache.find(r => r.id === id);
+  if (!emp) return;
+  if (!confirm(`ยืนยันการลบบุคลากร "${emp.employee_name}" (${emp.employee_code})?`)) return;
+  try {
+    const { error } = await sb.from('employees').delete().eq('id', id);
+    if (error) throw error;
+    toast('ลบบุคลากรสำเร็จ');
+    await loadEmployees();
+    renderStaff();
+  } catch (err) {
+    toast('ลบไม่สำเร็จ: ' + (err.message || ''), 'error');
+  }
+};
+
+// ============================================================
+// SHIFT CRUD (Supabase shifts table)
+// ============================================================
+document.getElementById('btn-add-shift').addEventListener('click', () => {
+  editingShift = null;
+  document.getElementById('shift-modal-title').textContent = 'เพิ่มกลุ่มเวลา';
+  document.getElementById('shift-form').reset();
+  document.getElementById('shift-modal').classList.remove('hidden');
+});
+
+document.getElementById('shift-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const submitButton = e.submitter || e.currentTarget.querySelector('button[type="submit"]');
+  const name = document.getElementById('sh-name').value.trim();
+  const clockIn = document.getElementById('sh-in').value;
+  const clockOut = document.getElementById('sh-out').value;
+  const grace = Number(document.getElementById('sh-grace').value || 0);
+  const otStart = document.getElementById('sh-ot-start').value;
+  const otEnd = document.getElementById('sh-ot-end').value;
+  const maxOt = Number(document.getElementById('sh-max-ot').value || 0);
+  const noOt = document.getElementById('sh-no-ot').checked;
+
+  if (!name) { toast('กรุณากรอกชื่อกลุ่มเวลา', 'error'); return; }
+  if (!clockIn || !clockOut || clockIn === clockOut) { toast('กรุณาระบุเวลาเข้า-ออกให้ถูกต้อง', 'error'); return; }
+  if (!noOt && (!otStart || !otEnd || otStart === otEnd)) { toast('กรุณาระบุช่วง OT หรือเลือกไม่มี OT', 'error'); return; }
+
+  const payload = {
+    shift_group: name,
+    clock_in: clockIn,
+    clock_out: clockOut,
+    grace_minutes: grace,
+    ot_start: noOt ? '' : otStart,
+    ot_end: noOt ? '' : otEnd,
+    max_ot_hours: maxOt,
+    no_ot: noOt
+  };
+
+  submitButton.disabled = true;
+  try {
+    if (editingShift) {
+      const { error } = await sb.from('shifts').update(payload).eq('id', editingShift.id);
+      if (error) throw error;
+      toast('แก้ไขกลุ่มเวลาสำเร็จ');
+    } else {
+      const { error } = await sb.from('shifts').insert(payload);
+      if (error) throw error;
+      toast('เพิ่มกลุ่มเวลาสำเร็จ');
+    }
+    closeModal('shift-modal');
+    editingShift = null;
+    await loadShifts();
+    renderShifts();
+  } catch (err) {
+    toast('บันทึกไม่สำเร็จ: ' + (err.message || ''), 'error');
+  } finally {
+    submitButton.disabled = false;
+  }
+});
+
+window.editShift = function(id) {
+  const s = shiftsCache.find(r => r.id === id);
+  if (!s) return;
+  editingShift = s;
+  document.getElementById('shift-modal-title').textContent = 'แก้ไขกลุ่มเวลา';
+  document.getElementById('sh-name').value = s.shift_group;
+  document.getElementById('sh-in').value = s.clock_in;
+  document.getElementById('sh-out').value = s.clock_out;
+  document.getElementById('sh-grace').value = s.grace_minutes || 0;
+  document.getElementById('sh-ot-start').value = s.ot_start || '';
+  document.getElementById('sh-ot-end').value = s.ot_end || '';
+  document.getElementById('sh-max-ot').value = s.max_ot_hours || 3;
+  document.getElementById('sh-no-ot').checked = s.no_ot === true || s.no_ot === 'true';
+  document.getElementById('shift-modal').classList.remove('hidden');
+};
+
+window.deleteShift = async function(id) {
+  const s = shiftsCache.find(r => r.id === id);
+  if (!s) return;
+  if (!confirm(`ยืนยันลบกลุ่มเวลา "${s.shift_group}"?`)) return;
+  try {
+    const { error } = await sb.from('shifts').delete().eq('id', id);
+    if (error) throw error;
+    toast('ลบกลุ่มเวลาสำเร็จ');
+    await loadShifts();
+    renderShifts();
+  } catch (err) {
+    toast('ลบไม่สำเร็จ: ' + (err.message || ''), 'error');
+  }
+};
+
+// ============================================================
+// EDIT / DELETE ATTENDANCE LOG
+// ============================================================
+window.editTime = function(id) {
+  const rec = currentLogsCache.find(r => r.id === id);
+  if (!rec) return;
+  editingRecord = rec;
+  document.getElementById('et-in').value = rec.clock_in || '';
+  document.getElementById('et-out').value = rec.clock_out || '';
+  document.getElementById('edit-time-modal').classList.remove('hidden');
+};
+
+document.getElementById('edit-time-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!editingRecord) return;
+  const updated = {
+    ...editingRecord,
+    clock_in: document.getElementById('et-in').value,
+    clock_out: document.getElementById('et-out').value,
+    is_edited: true,
+    edited_at: new Date().toLocaleString('th-TH'),
+    edited_by: currentUser.username
+  };
+  recalcRecord(updated);
+  try {
+    const { error } = await sb.from('attendance').update({
+      clock_in: updated.clock_in,
+      clock_out: updated.clock_out,
+      status: updated.status,
+      ot_hours: updated.ot_hours,
+      work_days: updated.work_days,
+      is_edited: true,
+      edited_at: updated.edited_at,
+      edited_by: updated.edited_by
+    }).eq('id', editingRecord.id);
+    if (error) throw error;
+    toast('แก้ไขเวลาสำเร็จ');
+    closeModal('edit-time-modal');
+    editingRecord = null;
+    await renderLogs();
+  } catch (err) {
+    toast('แก้ไขไม่สำเร็จ: ' + (err.message || ''), 'error');
+  }
+});
+
+window.deleteLog = async function(id) {
+  if (!confirm('ยืนยันลบประวัติลงเวลานี้?')) return;
+  try {
+    const { error } = await sb.from('attendance').delete().eq('id', id);
+    if (error) throw error;
+    toast('ลบสำเร็จ');
+    await renderLogs();
+  } catch (err) {
+    toast('ลบไม่สำเร็จ: ' + (err.message || ''), 'error');
+  }
+};
+
+// ============================================================
+// SETTINGS: ADMIN PASS & HR USERS
+// ============================================================
+document.getElementById('change-pass-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const np = document.getElementById('new-pass').value;
+  const cp = document.getElementById('confirm-pass').value;
+  if (np !== cp) { toast('รหัสผ่านไม่ตรงกัน', 'error'); return; }
+  if (!np) { toast('กรุณากรอกรหัสผ่าน', 'error'); return; }
+  try {
+    const { error } = await sb.from('app_settings').upsert({
+      key: 'admin_pass',
+      value: np,
+      updated_at: new Date().toISOString()
+    });
+    if (error) throw error;
+    adminPassCache = np;
+    toast('เปลี่ยนรหัสผ่านสำเร็จ');
+    document.getElementById('change-pass-form').reset();
+  } catch (err) {
+    toast('บันทึกรหัสผ่านไม่สำเร็จ: ' + (err.message || ''), 'error');
+  }
+});
+
+document.getElementById('add-hr-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const user = document.getElementById('hr-username').value.trim();
+  const pass = document.getElementById('hr-password').value;
+  if (!user || !pass) { toast('กรุณากรอกข้อมูล', 'error'); return; }
+  try {
+    const { error } = await sb.from('hr_users').insert({ username: user, password: pass });
+    if (error) throw error;
+    toast('เพิ่ม HR สำเร็จ');
+    document.getElementById('add-hr-form').reset();
+    await loadHRUsers();
+    renderHRList();
+  } catch (err) {
+    toast('เพิ่ม HR ไม่สำเร็จ: ' + (err.message || ''), 'error');
+  }
+});
+
+function renderHRList() {
+  document.getElementById('hr-list').innerHTML = hrUsersCache.map(h => `
+    <div class="flex justify-between items-center py-1.5 border-b">
+      <span>${escapeHtml(h.username)}</span>
+      <button onclick="deleteHR('${h.id}')" class="text-red-500 hover:underline text-xs">ลบ</button>
+    </div>`).join('') || '<p class="text-gray-400 text-xs">ยังไม่มี HR</p>';
+}
+
+window.deleteHR = async function(id) {
+  try {
+    const { error } = await sb.from('hr_users').delete().eq('id', id);
+    if (error) throw error;
+    toast('ลบ HR สำเร็จ');
+    await loadHRUsers();
+    renderHRList();
+  } catch (err) {
+    toast('ลบไม่สำเร็จ: ' + (err.message || ''), 'error');
+  }
+};
+
+// ============================================================
+// SAFE ATTENDANCE RESET
+// ============================================================
+let resetCandidates = [];
+let resetBusy = false;
+
+function formatThaiDate(value) {
+  if (!value) return '-';
+  const d = new Date(`${value}T00:00:00+07:00`);
+  return new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', year: 'numeric', month: 'long', day: 'numeric' }).format(d);
+}
+
+function resetMessage(text, tone = 'text-gray-700') {
+  const el = document.getElementById('reset-result');
+  el.className = `text-sm mt-3 ${tone}`;
+  el.textContent = text;
+}
+
+document.getElementById('btn-reset-attendance').addEventListener('click', () => {
+  if (currentUser?.role !== 'admin') return;
+  resetCandidates = [];
+  document.getElementById('reset-start').value = '';
+  document.getElementById('reset-end').value = '';
+  document.getElementById('reset-preview').classList.add('hidden');
+  document.getElementById('reset-backup').classList.add('hidden');
+  document.getElementById('reset-confirm-area').classList.add('hidden');
+  document.getElementById('reset-confirm').value = '';
+  document.getElementById('btn-confirm-reset').disabled = true;
+  resetMessage('กรุณาเลือกช่วงวันที่ให้ชัดเจนก่อนตรวจสอบ');
+  document.getElementById('reset-attendance-modal').classList.remove('hidden');
+});
+
+document.getElementById('btn-preview-reset').addEventListener('click', async (event) => {
+  if (resetBusy || currentUser?.role !== 'admin') return;
+  const start = document.getElementById('reset-start').value;
+  const end = document.getElementById('reset-end').value;
+  if (!start || !end || start > end) {
+    resetMessage('กรุณาเลือกวันเริ่มต้นและวันสิ้นสุดที่ถูกต้อง', 'text-red-600');
+    return;
+  }
+  event.currentTarget.disabled = true;
+  resetMessage('กำลังอ่านข้อมูลล่าสุดจาก Supabase...');
+  try {
+    resetCandidates = await loadAttendanceByRange(start, end);
+    const preview = document.getElementById('reset-preview');
+    const sample = resetCandidates.slice(0, 8)
+      .map(r => `${escapeHtml(r.date)} ${escapeHtml(r.employee_code)} ${escapeHtml(r.employee_name || '')}`)
+      .join('<br>') || 'ไม่พบระเบียนในช่วงนี้';
+    preview.innerHTML = `<div class="rounded-lg bg-amber-50 p-3">
+      <b>ช่วงวันที่:</b> ${formatThaiDate(start)} ถึง ${formatThaiDate(end)}<br>
+      <b>เขตเวลา:</b> Asia/Bangkok<br>
+      <b>จำนวนก่อนลบ:</b> ${resetCandidates.length} ระเบียน<br>
+      <b>ตัวอย่าง:</b><br>${sample}${resetCandidates.length > 8 ? '<br>...และรายการอื่นในช่วงเดียวกัน' : ''}
+    </div>`;
+    preview.classList.remove('hidden');
+    if (resetCandidates.length) {
+      const backup = new Blob([JSON.stringify({ timezone: 'Asia/Bangkok', start, end, records: resetCandidates }, null, 2)], { type: 'application/json' });
+      document.getElementById('reset-download').href = URL.createObjectURL(backup);
+      document.getElementById('reset-backup').classList.remove('hidden');
+      document.getElementById('reset-confirm-area').classList.remove('hidden');
+    }
+    resetMessage(resetCandidates.length ? 'ตรวจสอบไฟล์สำรองและดาวน์โหลดก่อนยืนยันลบ' : 'ไม่พบข้อมูล จึงไม่มีรายการให้ลบ');
+  } catch (err) {
+    resetMessage('อ่านข้อมูลไม่สำเร็จ: ' + (err.message || ''), 'text-red-600');
+  } finally {
+    event.currentTarget.disabled = false;
+  }
+});
+
+document.getElementById('reset-confirm').addEventListener('input', (event) => {
+  document.getElementById('btn-confirm-reset').disabled = event.target.value !== 'RESET ATTENDANCE' || !resetCandidates.length || resetBusy;
+});
+
+document.getElementById('btn-confirm-reset').addEventListener('click', async (event) => {
+  if (resetBusy || currentUser?.role !== 'admin' || document.getElementById('reset-confirm').value !== 'RESET ATTENDANCE') return;
+  const start = document.getElementById('reset-start').value;
+  const end = document.getElementById('reset-end').value;
+  resetBusy = true;
+  event.currentTarget.disabled = true;
+  document.getElementById('btn-preview-reset').disabled = true;
+  try {
+    const count = resetCandidates.length;
+    const { error } = await sb.from('attendance').delete().gte('date', start).lte('date', end);
+    if (error) throw error;
+    resetMessage(`ลบประวัติการลงเวลาเรียบร้อยแล้ว ${count} รายการ`, 'text-green-700');
+    resetCandidates = [];
+    document.getElementById('reset-confirm').value = '';
+    document.getElementById('reset-confirm-area').classList.add('hidden');
+    document.getElementById('reset-backup').classList.add('hidden');
+    await refreshDashboard();
+  } catch (err) {
+    resetMessage('ลบไม่สำเร็จ: ' + (err.message || ''), 'text-red-600');
+  } finally {
+    resetBusy = false;
+    document.getElementById('btn-preview-reset').disabled = false;
+  }
+});
+
+// ============================================================
+// REPORTS (Query ตามช่วงวันที่ + Pagination ไม่ติดเพดาน 1,000 แถว)
+// ============================================================
+function populateReportShiftSelect() {
+  const sel = document.getElementById('report-shift');
+  const prev = sel.value;
+  sel.innerHTML = '<option value="">ทั้งหมด</option>' +
+    shiftsCache.map(s => `<option value="${escapeHtml(s.shift_group)}">${escapeHtml(s.shift_group)}</option>`).join('');
+  if (prev) sel.value = prev;
+}
+
+function buildDateList(startStr, endStr) {
+  const dates = [];
+  const [sy, sm, sd] = startStr.split('-').map(Number);
+  const [ey, em, ed] = endStr.split('-').map(Number);
+  const cur = new Date(Date.UTC(sy, sm - 1, sd));
+  const end = new Date(Date.UTC(ey, em - 1, ed));
+  while (cur <= end) {
+    dates.push(cur.toISOString().slice(0, 10));
+    cur.setUTCDate(cur.getUTCDate() + 1);
+  }
+  return dates;
+}
+
+window.generateReport = async function() {
+  const start = document.getElementById('report-start').value;
+  const end = document.getElementById('report-end').value;
+  const shiftFilter = document.getElementById('report-shift').value;
+  if (!start || !end) { toast('กรุณาเลือกช่วงวันที่', 'error'); return; }
+  if (start > end) { toast('วันเริ่มต้นต้องไม่มากกว่าวันสิ้นสุด', 'error'); return; }
+
+  const out = document.getElementById('report-output');
+  out.innerHTML = '<p class="text-sm text-gray-500 py-4">กำลังดึงข้อมูลรายงานจาก Supabase...</p>';
+
+  try {
+    const [empsAll, attendance] = await Promise.all([
+      employeesCache.length ? Promise.resolve(employeesCache) : loadEmployees(),
+      loadAttendanceByRange(start, end)
+    ]);
+
+    let emps = empsAll;
+    if (shiftFilter) emps = emps.filter(e => e.shift_group === shiftFilter);
+    emps = emps.filter(e => {
+      if (!e.is_terminated) return true;
+      if (!e.termination_date) return true;
+      return e.termination_date >= start;
+    });
+
+    // Map สำหรับค้นหา O(1): key = employee_code|date
+    const attMap = new Map();
+    for (const a of attendance) {
+      attMap.set(`${a.employee_code}|${a.date}`, a);
+    }
+
+    const dates = buildDateList(start, end);
+
+    function renderTableForList(empList) {
+      let t = '<table class="w-full text-xs border-collapse" style="width:100%;"><thead><tr class="bg-gray-100">' +
+        '<th class="border px-1 py-1">รหัสพนักงาน</th><th class="border px-1 py-1">ชื่อ-สกุล</th><th class="border px-1 py-1">หน่วยงาน</th>';
+      dates.forEach(dt => { t += `<th class="border px-1 py-1" colspan="2">${dt.slice(5)}</th>`; });
+      t += '<th class="border px-1 py-1">ขาด(วัน)</th><th class="border px-1 py-1">มา(วัน)</th><th class="border px-1 py-1">OT(ชม.)</th></tr>';
+      t += '<tr class="bg-gray-50"><th class="border px-1"></th><th class="border px-1"></th><th class="border px-1"></th>';
+      dates.forEach(() => { t += '<th class="border px-1 text-xs">เข้า</th><th class="border px-1 text-xs">ออก</th>'; });
+      t += '<th class="border px-1"></th><th class="border px-1"></th><th class="border px-1"></th></tr></thead><tbody>';
+
+      empList.forEach(emp => {
+        let totalWork = 0, totalOT = 0, totalAbsent = 0;
+        t += `<tr><td class="border px-1 py-1">${escapeHtml(emp.employee_code)}</td><td class="border px-1 py-1">${escapeHtml(emp.employee_name)}</td><td class="border px-1 py-1">${escapeHtml(emp.department)}</td>`;
+        dates.forEach(dt => {
+          if (emp.is_terminated && emp.termination_date && dt > emp.termination_date) {
+            t += '<td class="border px-1 text-center text-gray-300">-</td><td class="border px-1 text-center text-gray-300">-</td>';
+            return;
+          }
+          const rec = attMap.get(`${emp.employee_code}|${dt}`);
+          if (rec) {
+            const clockOut = rec.clock_out || (rec.clock_in ? '23:59' : '-');
+            t += `<td class="border px-1 text-center">${escapeHtml(rec.clock_in || '-')}</td><td class="border px-1 text-center">${escapeHtml(clockOut)}</td>`;
+            totalWork += Number(rec.work_days) || 0;
+            totalOT += Number(rec.ot_hours) || 0;
+          } else {
+            t += '<td class="border px-1 text-center text-gray-300">-</td><td class="border px-1 text-center text-gray-300">-</td>';
+            totalAbsent += 1;
+          }
+        });
+        t += `<td class="border px-1 text-center">${totalAbsent}</td><td class="border px-1 text-center">${totalWork}</td><td class="border px-1 text-center">${totalOT}</td></tr>`;
+      });
+      t += '</tbody></table>';
+      return t;
+    }
+
+    let html = '';
+    if (!shiftFilter) {
+      const grouped = new Map();
+      emps.forEach(emp => {
+        const g = emp.shift_group || 'ไม่ระบุกลุ่ม';
+        if (!grouped.has(g)) grouped.set(g, []);
+        grouped.get(g).push(emp);
+      });
+      const orderedGroups = [
+        ...shiftsCache.map(s => s.shift_group),
+        ...[...grouped.keys()].filter(k => !shiftsCache.some(s => s.shift_group === k))
+      ];
+      orderedGroups.forEach(g => {
+        const list = grouped.get(g) || [];
+        if (!list.length) return;
+        html += `<div style="margin-bottom:20px;page-break-inside:avoid;">
+          <h4 style="font-weight:bold;margin-bottom:8px;background:#e5e7eb;padding:4px 8px;">กลุ่มเวลา: ${escapeHtml(g)}</h4>
+          ${renderTableForList(list)}
+        </div>`;
+      });
+    } else {
+      html = renderTableForList(emps);
+    }
+
+    out.innerHTML = html || '<p class="text-sm text-gray-400 py-4">ไม่พบข้อมูลในช่วงวันที่เลือก</p>';
+    populateReportShiftSelect();
+  } catch (err) {
+    out.innerHTML = `<p class="text-sm text-red-500 py-4">สร้างรายงานไม่สำเร็จ: ${escapeHtml(err.message)}</p>`;
+  }
+};
+
+window.exportPDF = function() {
+  const content = document.getElementById('report-output').innerHTML;
+  if (!content) { toast('กรุณาสร้างรายงานก่อน', 'error'); return; }
+  const w = window.open('', '_blank');
+  w.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>รายงาน - วัดมเหยงคณ์</title><style>body{font-family:sans-serif;padding:20px;}table{border-collapse:collapse;width:100%;font-size:10px;}th,td{border:1px solid #ccc;padding:3px 5px;}th{background:#f0f0f0;}.no-print{margin-bottom:15px;}@media print{.no-print{display:none;}}</style></head><body><h2>รายงานสรุปเวลาปฏิบัติงาน - วัดมเหยงคณ์</h2><div class="no-print"><button onclick="window.print()">พิมพ์/บันทึก PDF</button></div>${content}</body></html>`);
+  w.document.close();
+};
+
+window.exportExcel = function() {
+  const content = document.getElementById('report-output').innerHTML;
+  if (!content) { toast('กรุณาสร้างรายงานก่อน', 'error'); return; }
+  const w = window.open('', '_blank');
+  w.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>รายงาน - วัดมเหยงคณ์</title><style>body{font-family:sans-serif;padding:20px;}table{border-collapse:collapse;width:100%;font-size:11px;}th,td{border:1px solid #ccc;padding:3px 5px;}th{background:#f0f0f0;}</style></head><body><h2>รายงานสรุปเวลาปฏิบัติงาน</h2><p><button onclick="downloadCSV()">Save to CSV</button></p>${content}<script>function downloadCSV(){const rows=document.querySelectorAll('table tr');let csv='';rows.forEach(r=>{const cells=[...r.querySelectorAll('th,td')].map(c=>'"'+c.textContent.replace(/"/g,'""')+'"');csv+=cells.join(',')+String.fromCharCode(10);});const blob=new Blob([String.fromCharCode(0xFEFF)+csv],{type:'text/csv;charset=utf-8;'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='report.csv';a.click();}<\/script></body></html>`);
+  w.document.close();
+};
+
+document.getElementById('btn-termination-report').addEventListener('click', () => {
+  const terminated = employeesCache.filter(e => e.is_terminated);
+  if (!terminated.length) { toast('ไม่มีบุคลากรที่ยุติการทำงาน', 'error'); return; }
+
+  let html = '<h3 style="margin-bottom:16px;font-size:18px;font-weight:bold;">รายงานการยุติการทำงาน</h3>';
+  html += '<table style="width:100%;border-collapse:collapse;"><thead><tr style="background:#e5e7eb;"><th style="border:1px solid #ccc;padding:8px;text-align:left;">รหัส</th><th style="border:1px solid #ccc;padding:8px;text-align:left;">ชื่อ-สกุล</th><th style="border:1px solid #ccc;padding:8px;text-align:left;">หน่วยงาน</th><th style="border:1px solid #ccc;padding:8px;text-align:left;">เข้าระบบ</th><th style="border:1px solid #ccc;padding:8px;text-align:left;">ยุติการทำงาน</th></tr></thead><tbody>';
+  terminated.forEach(emp => {
+    const startDate = emp.start_date ? new Date(emp.start_date).toLocaleDateString('th-TH') : '-';
+    const termDate = emp.termination_date || '-';
+    html += `<tr><td style="border:1px solid #ccc;padding:8px;">${escapeHtml(emp.employee_code)}</td><td style="border:1px solid #ccc;padding:8px;">${escapeHtml(emp.employee_name)}</td><td style="border:1px solid #ccc;padding:8px;">${escapeHtml(emp.department)}</td><td style="border:1px solid #ccc;padding:8px;">${escapeHtml(startDate)}</td><td style="border:1px solid #ccc;padding:8px;">${escapeHtml(termDate)}</td></tr>`;
+  });
+  html += '</tbody></table>';
+
+  const w = window.open('', '_blank');
+  w.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>รายงานการยุติการทำงาน - วัดมเหยงคณ์</title><style>body{font-family:sans-serif;padding:20px;}table{border-collapse:collapse;width:100%;}.no-print{margin-bottom:15px;}@media print{.no-print{display:none;}}</style></head><body><h2>รายงานการยุติการทำงาน - วัดมเหยงคณ์</h2><div class="no-print"><button onclick="window.print()">พิมพ์/บันทึก PDF</button></div><div style="margin-top:20px;">${html}</div></body></html>`);
+  w.document.close();
+});
+
+// ============================================================
+// CANVA SHEETS CSV IMPORTER (ย้ายข้อมูลเก่าเข้า Supabase อัตโนมัติ)
+// ============================================================
+function parseCSVText(text) {
+  const rows = [];
+  let row = [], cell = '', inQuotes = false;
+  const clean = text.replace(/^\uFEFF/, '');
+  for (let i = 0; i < clean.length; i++) {
+    const ch = clean[i];
+    if (inQuotes) {
+      if (ch === '"' && clean[i + 1] === '"') { cell += '"'; i++; }
+      else if (ch === '"') inQuotes = false;
+      else cell += ch;
+    } else {
+      if (ch === '"') inQuotes = true;
+      else if (ch === ',') { row.push(cell); cell = ''; }
+      else if (ch === '\n' || ch === '\r') {
+        if (ch === '\r' && clean[i + 1] === '\n') i++;
+        row.push(cell); rows.push(row);
+        row = []; cell = '';
+      } else cell += ch;
+    }
+  }
+  if (cell.length || row.length) { row.push(cell); rows.push(row); }
+  return rows;
+}
+
+window.importCanvaCSV = async function() {
+  const fileInput = document.getElementById('csv-import-file');
+  const statusEl = document.getElementById('csv-import-status');
+  const btn = document.getElementById('btn-import-csv');
+  const file = fileInput.files?.[0];
+  if (!file) { toast('กรุณาเลือกไฟล์ CSV ก่อน', 'error'); return; }
+
+  btn.disabled = true;
+  statusEl.textContent = 'กำลังอ่านไฟล์ CSV...';
+
+  try {
+    const text = await file.text();
+    const rows = parseCSVText(text);
+    if (rows.length < 2) throw new Error('ไม่พบข้อมูลในไฟล์ CSV');
+
+    const headers = rows[0].map(h => h.trim());
+    const idx = (name) => headers.indexOf(name);
+    const get = (r, name) => {
+      const i = idx(name);
+      return i >= 0 ? String(r[i] || '').trim() : '';
+    };
+
+    const shiftsMap = new Map();
+    const empsMap = new Map();
+    const hrsMap = new Map();
+    const attMap = new Map();
+
+    for (let i = 1; i < rows.length; i++) {
+      const r = rows[i];
+      const type = get(r, 'record_type');
+      if (!type) continue;
+
+      if (type === 'shift') {
+        const sg = get(r, 'shift_group');
+        if (!sg) continue;
+        shiftsMap.set(sg, {
+          shift_group: sg,
+          clock_in: get(r, 'clock_in') || '08:00',
+          clock_out: get(r, 'clock_out') || '17:00',
+          grace_minutes: Number(get(r, 'grace_minutes')) || 10,
+          ot_start: get(r, 'ot_start') || '',
+          ot_end: get(r, 'ot_end') || '',
+          max_ot_hours: Number(get(r, 'max_ot_hours')) || 3,
+          no_ot: get(r, 'no_ot').toLowerCase() === 'true' || !get(r, 'ot_start')
+        });
+      } else if (type === 'employee') {
+        const code = get(r, 'employee_code');
+        if (!code) continue;
+        empsMap.set(code, {
+          employee_code: code,
+          employee_name: get(r, 'employee_name') || '',
+          department: get(r, 'department') || '',
+          shift_group: get(r, 'shift_group') || '',
+          start_date: get(r, 'start_date') || todayStr(),
+          termination_date: get(r, 'termination_date') || null,
+          is_terminated: get(r, 'is_terminated').toUpperCase() === 'TRUE'
+        });
+      } else if (type === 'hr_user') {
+        const u = get(r, 'employee_code');
+        const p = get(r, 'employee_name');
+        if (u && p) hrsMap.set(u, { username: u, password: p });
+      } else if (type === 'attendance') {
+        const code = get(r, 'employee_code');
+        const dt = get(r, 'date');
+        if (!code || !dt) continue;
+        attMap.set(`${code}|${dt}`, {
+          employee_code: code,
+          employee_name: get(r, 'employee_name'),
+          department: get(r, 'department'),
+          shift_group: get(r, 'shift_group'),
+          date: dt,
+          clock_in: get(r, 'clock_in'),
+          clock_out: get(r, 'clock_out'),
+          status: get(r, 'status'),
+          ot_hours: Number(get(r, 'ot_hours')) || 0,
+          work_days: Number(get(r, 'work_days')) || 0,
+          is_edited: get(r, 'is_edited').toUpperCase() === 'TRUE',
+          edited_at: get(r, 'edited_at'),
+          edited_by: get(r, 'edited_by')
+        });
+      } else if (type === 'attendance_month') {
+        const code = get(r, 'employee_code');
+        const month = get(r, 'date');
+        const rawJson = get(r, 'edited_at') || get(r, 'day_data');
+        if (!code || !month || !rawJson) continue;
+        try {
+          const days = JSON.parse(rawJson);
+          for (const dd of Object.keys(days)) {
+            const a = days[dd];
+            const dt = `${month}-${dd.padStart(2, '0')}`;
+            attMap.set(`${code}|${dt}`, {
+              employee_code: code,
+              employee_name: a[10] || '',
+              department: a[9] || '',
+              shift_group: a[8] || '',
+              date: dt,
+              clock_in: a[0] || '',
+              clock_out: a[1] || '',
+              status: a[2] || '',
+              ot_hours: Number(a[3]) || 0,
+              work_days: Number(a[4]) || 0,
+              is_edited: Boolean(a[5]),
+              edited_at: a[6] || '',
+              edited_by: a[7] || ''
+            });
+          }
+        } catch (_) {}
+      }
+    }
+
+    const shiftsArr = [...shiftsMap.values()];
+    const empsArr = [...empsMap.values()];
+    const hrsArr = [...hrsMap.values()];
+    const attArr = [...attMap.values()];
+
+    statusEl.textContent = `พบข้อมูล: กลุ่มเวลา ${shiftsArr.length}, บุคลากร ${empsArr.length}, HR ${hrsArr.length}, ลงเวลา ${attArr.length} แถว\nกำลังอัปโหลดเข้า Supabase...`;
+
+    if (shiftsArr.length) {
+      const { error } = await sb.from('shifts').upsert(shiftsArr, { onConflict: 'shift_group' });
+      if (error) throw error;
+    }
+    if (empsArr.length) {
+      for (let i = 0; i < empsArr.length; i += 200) {
+        const { error } = await sb.from('employees').upsert(empsArr.slice(i, i + 200), { onConflict: 'employee_code' });
+        if (error) throw error;
+      }
+    }
+    if (hrsArr.length) {
+      const { error } = await sb.from('hr_users').upsert(hrsArr, { onConflict: 'username' });
+      if (error) throw error;
+    }
+    if (attArr.length) {
+      for (let i = 0; i < attArr.length; i += 200) {
+        statusEl.textContent = `กำลังนำเข้าประวัติลงเวลา ${Math.min(i + 200, attArr.length)} / ${attArr.length} แถว...`;
+        const { error } = await sb.from('attendance').upsert(attArr.slice(i, i + 200), { onConflict: 'employee_code,date' });
+        if (error) throw error;
+      }
+    }
+
+    statusEl.textContent = `✅ นำเข้าข้อมูลสำเร็จทั้งหมด!\n- กลุ่มเวลา: ${shiftsArr.length} รายการ\n- บุคลากร: ${empsArr.length} รายการ\n- ผู้ใช้ HR: ${hrsArr.length} รายการ\n- ประวัติลงเวลา: ${attArr.length} รายการ`;
+    toast('นำเข้าข้อมูลจาก CSV สำเร็จ');
+    await refreshDashboard();
+  } catch (err) {
+    console.error('CSV import error:', err);
+    statusEl.textContent = '❌ เกิดข้อผิดพลาด: ' + (err.message || err);
+    toast('นำเข้าข้อมูลไม่สำเร็จ', 'error');
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+// ============================================================
+// INIT APP
+// ============================================================
+document.addEventListener('DOMContentLoaded', async () => {
+  if (window.APP_CONFIG?.LOGO_URL) {
+    const logoContainer = document.getElementById('logo-container');
+    logoContainer.innerHTML = `<img src="${escapeHtml(window.APP_CONFIG.LOGO_URL)}" alt="วัดมเหยงคณ์ โลโก้" class="w-20 h-20 object-contain">`;
+  }
+  lucide.createIcons();
+  document.getElementById('log-date-filter').value = todayStr();
+
+  if (initSupabaseClient()) {
+    await bootstrapData();
+  }
+  autoClockOut();
+  setInterval(autoClockOut, 60000);
+});
+
+setInterval(() => {
+  if (currentUser &&
+      !document.getElementById('admin-page').classList.contains('hidden') &&
+      !document.getElementById('tab-dashboard').classList.contains('hidden')) {
+    refreshDashboard();
+  }
+}, dashboardRefreshInterval);
+</script>
+</body>
+</html>
