@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ระบบลงเวลาปฏิบัติงาน วัดมเหยงคณ์</title>
+  <link rel="icon" type="image/png" href="./logo.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700&family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -27,7 +28,12 @@
     .toast-success { background: #16a34a; }
     .toast-error { background: #dc2626; }
     .toast-info { background: #2563eb; }
-    input[type="time"], input[type="date"] { font-family: 'Libre Franklin', 'Noto Sans Thai', sans-serif; }
+    input[type="time"], input[type="date"] {
+      font-family: 'Libre Franklin', 'Noto Sans Thai', sans-serif;
+      color-scheme: light;
+    }
+    input[type="date"] { cursor: pointer; }
+    input[type="date"]::-webkit-calendar-picker-indicator { cursor: pointer; opacity: 0.85; }
   </style>
 </head>
 <body class="min-h-screen w-full" style="background:linear-gradient(90deg, rgba(30,58,95,1), rgba(45,106,159,1), rgba(45,106,159,1), rgba(30,58,95,1))">
@@ -40,15 +46,8 @@
 
     <div class="w-full max-w-md">
       <header class="text-center mb-6">
-        <div id="logo-container" class="w-20 h-20 mx-auto mb-3 flex items-center justify-center">
-          <!-- Fallback SVG Logo (ถูกแทนที่อัตโนมัติหากระบุ LOGO_URL ใน config.js) -->
-          <svg viewBox="0 0 80 80" class="w-20 h-20 drop-shadow-md" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <circle cx="40" cy="40" r="36" fill="rgba(255,255,255,0.14)" stroke="#fde68a" stroke-width="2.5"/>
-            <path d="M40 16C45 26 48 34 48 42C48 48 44.5 53 40 55C35.5 53 32 48 32 42C32 34 35 26 40 16Z" fill="#fde68a"/>
-            <path d="M40 55C32 53 24 47 22 37C29 38 35 43 40 55Z" fill="#fcd34d" opacity="0.9"/>
-            <path d="M40 55C48 53 56 47 58 37C51 38 45 43 40 55Z" fill="#fcd34d" opacity="0.9"/>
-            <path d="M24 58C30 55 50 55 56 58C50 61 30 61 24 58Z" fill="#fef3c7"/>
-          </svg>
+        <div id="logo-container" class="w-20 h-20 mx-auto mb-3 rounded-full overflow-hidden shadow-lg ring-2 ring-amber-200/40 flex items-center justify-center bg-amber-950/20">
+          <img src="./logo.png" alt="วัดมเหยงคณ์ โลโก้" class="w-full h-full object-cover scale-[1.09]">
         </div>
         <h1 class="text-3xl font-bold text-white tracking-tight">ระบบลงเวลาปฏิบัติงาน</h1>
         <p class="mt-1 text-blue-200 text-base">วัดมเหยงคณ์</p>
@@ -1872,8 +1871,8 @@ window.generateReport = async function() {
       orderedGroups.forEach(g => {
         const list = grouped.get(g) || [];
         if (!list.length) return;
-        html += `<div style="margin-bottom:20px;page-break-inside:avoid;">
-          <h4 style="font-weight:bold;margin-bottom:8px;background:#e5e7eb;padding:4px 8px;">กลุ่มเวลา: ${escapeHtml(g)}</h4>
+        html += `<div class="shift-block" style="margin-bottom:18px;">
+          <h4 class="shift-heading" style="font-weight:bold;margin:0 0 6px 0;background:#e5e7eb;padding:6px 10px;font-size:12px;">กลุ่มเวลา: ${escapeHtml(g)}</h4>
           ${renderTableForList(list)}
         </div>`;
       });
@@ -1892,7 +1891,48 @@ window.exportPDF = function() {
   const content = document.getElementById('report-output').innerHTML;
   if (!content) { toast('กรุณาสร้างรายงานก่อน', 'error'); return; }
   const w = window.open('', '_blank');
-  w.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>รายงาน - วัดมเหยงคณ์</title><style>body{font-family:sans-serif;padding:20px;}table{border-collapse:collapse;width:100%;font-size:10px;}th,td{border:1px solid #ccc;padding:3px 5px;}th{background:#f0f0f0;}.no-print{margin-bottom:15px;}@media print{.no-print{display:none;}}</style></head><body><h2>รายงานสรุปเวลาปฏิบัติงาน - วัดมเหยงคณ์</h2><div class="no-print"><button onclick="window.print()">พิมพ์/บันทึก PDF</button></div>${content}</body></html>`);
+  w.document.write(`<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<title>รายงานสรุปเวลาปฏิบัติงาน - วัดมเหยงคณ์</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  @page { size: A4 landscape; margin: 10mm; }
+  * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  body { font-family: 'Noto Sans Thai', sans-serif; padding: 16px 20px; margin: 0; color: #111; background: #fff; }
+  h2 { font-size: 18px; font-weight: 700; margin: 0 0 10px 0; }
+  .no-print { margin-bottom: 14px; }
+  .no-print button {
+    font-family: 'Noto Sans Thai', sans-serif;
+    font-size: 12px; padding: 4px 12px; cursor: pointer;
+    border: 1px solid #9ca3af; background: #f3f4f6; border-radius: 4px;
+  }
+  .no-print button:hover { background: #e5e7eb; }
+  .shift-block { margin-bottom: 16px; }
+  .shift-heading {
+    font-weight: 700; font-size: 12px; background: #e5e7eb !important;
+    padding: 5px 10px; margin: 0 0 6px 0; break-after: avoid; page-break-after: avoid;
+  }
+  table { border-collapse: collapse; width: 100%; font-size: 10px; margin-bottom: 6px; }
+  thead { display: table-header-group; }
+  tr { break-inside: avoid; page-break-inside: avoid; }
+  th, td { border: 1px solid #cbd5e1; padding: 3px 5px; }
+  th { background: #f3f4f6 !important; font-weight: 600; text-align: center; white-space: nowrap; }
+  td:nth-child(1), td:nth-child(2), td:nth-child(3) { text-align: left; white-space: nowrap; }
+  td:nth-child(n+4) { text-align: center; white-space: nowrap; }
+  @media print {
+    body { padding: 0; }
+    .no-print { display: none !important; }
+  }
+</style>
+</head>
+<body>
+  <h2>รายงานสรุปเวลาปฏิบัติงาน - วัดมเหยงคณ์</h2>
+  <div class="no-print"><button onclick="window.print()">พิมพ์/บันทึก PDF</button></div>
+  ${content}
+</body>
+</html>`);
   w.document.close();
 };
 
@@ -2106,8 +2146,14 @@ window.importCanvaCSV = async function() {
 document.addEventListener('DOMContentLoaded', async () => {
   if (window.APP_CONFIG?.LOGO_URL) {
     const logoContainer = document.getElementById('logo-container');
-    logoContainer.innerHTML = `<img src="${escapeHtml(window.APP_CONFIG.LOGO_URL)}" alt="วัดมเหยงคณ์ โลโก้" class="w-20 h-20 object-contain">`;
+    logoContainer.innerHTML = `<img src="${escapeHtml(window.APP_CONFIG.LOGO_URL)}" alt="วัดมเหยงคณ์ โลโก้" class="w-full h-full object-cover scale-[1.09]">`;
   }
+  // คลิกตรงไหนในช่องวันที่ให้เปิดป๊อบอัพปฏิทินทันที
+  document.querySelectorAll('input[type="date"]').forEach(el => {
+    el.addEventListener('click', () => {
+      try { if (typeof el.showPicker === 'function') el.showPicker(); } catch (_) {}
+    });
+  });
   lucide.createIcons();
   document.getElementById('log-date-filter').value = todayStr();
 
