@@ -139,8 +139,9 @@
       <div class="max-w-7xl mx-auto px-4 flex items-center justify-between h-14">
         <div class="flex items-center gap-2">
           <h2 class="font-bold text-lg text-[#1e3a5f]">ระบบหลังบ้าน - วัดมเหยงคณ์</h2>
-          <span class="hidden sm:inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-medium">
-            Supabase DB
+          <span id="realtime-badge" class="hidden sm:inline-flex items-center gap-1.5 text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-medium">
+            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+            Realtime
           </span>
         </div>
         <div class="flex items-center gap-3">
@@ -524,7 +525,9 @@ let currentUser = null; // { role: 'admin'|'hr', username }
 let editingRecord = null;
 let editingStaff = null;
 let editingShift = null;
-const dashboardRefreshInterval = 30000;
+let realtimeChannel = null;
+let realtimeDebounceTimer = null;
+const livePollIntervalMs = 5000; // รีเฟรชสำรองอัตโนมัติทุก 5 วินาที (เงียบ ไม่กระพริบ)
 
 function getSupabaseConfig() {
   const cfg = window.APP_CONFIG || {};
@@ -547,6 +550,7 @@ function initSupabaseClient() {
     sb = window.supabase.createClient(url, key);
     banner?.classList.add('hidden');
     if (statusText) statusText.textContent = `เชื่อมต่อแล้ว: ${url}`;
+    setupRealtimeSubscription();
     return true;
   } catch (err) {
     console.error('Supabase init error:', err);
@@ -1133,10 +1137,78 @@ function switchTab(tab) {
 }
 
 // ============================================================
+// REALTIME SUBSCRIPTION (อัปเดตทันทีเมื่อเครื่องอื่นลงเวลา/แก้ไข)
+// ============================================================
+function updateRealtimeBadge(status) {
+  const badge = document.getElementById('realtime-badge');
+  if (!badge) return;
+  if (status === 'SUBSCRIBED') {
+    badge.className = 'hidden sm:inline-flex items-center gap-1.5 text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-medium';
+    badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>Realtime';
+  } else {
+    badge.className = 'hidden sm:inline-flex items-center gap-1.5 text-[11px] px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-700 font-medium';
+    badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></span>Auto-Sync 5s';
+  }
+}
+
+function scheduleLiveRefresh(table) {
+  clearTimeout(realtimeDebounceTimer);
+  realtimeDebounceTimer = setTimeout(async () => {
+    if (!sb) return;
+    try {
+      if (table === 'employees') await loadEmployees();
+      if (table === 'shifts') await loadShifts();
+
+      const adminVisible = currentUser && !document.getElementById('admin-page').classList.contains('hidden');
+      if (!adminVisible) return;
+
+      const dashActive = !document.getElementById('tab-dashboard').classList.contains('hidden');
+      const logsActive = !document.getElementById('tab-logs').classList.contains('hidden');
+      const staffActive = !document.getElementById('tab-staff').classList.contains('hidden');
+      const shiftsActive = !document.getElementById('tab-shifts').classList.contains('hidden');
+
+      if (dashActive) {
+        await refreshDashboard(true);
+      } else if (logsActive && table === 'attendance') {
+        await renderLogs(true);
+      } else if (staffActive && table === 'employees') {
+        renderStaff();
+      } else if (shiftsActive && table === 'shifts') {
+        renderShifts();
+      }
+    } catch (err) {
+      console.warn('Live refresh error:', err);
+    }
+  }, 250);
+}
+
+function setupRealtimeSubscription() {
+  if (!sb) return;
+  try {
+    if (realtimeChannel) {
+      sb.removeChannel(realtimeChannel);
+      realtimeChannel = null;
+    }
+    realtimeChannel = sb
+      .channel('wat-maheyong-live')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'attendance' }, () => scheduleLiveRefresh('attendance'))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'employees' }, () => scheduleLiveRefresh('employees'))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'shifts' }, () => scheduleLiveRefresh('shifts'))
+      .subscribe((status) => {
+        updateRealtimeBadge(status);
+      });
+  } catch (err) {
+    console.warn('Realtime subscribe warning:', err);
+    updateRealtimeBadge('FALLBACK');
+  }
+}
+
+// ============================================================
 // RENDER: DASHBOARD, STAFF, SHIFTS, LOGS
 // ============================================================
 let refreshInFlight = false;
-window.refreshDashboard = async function() {
+window.refreshDashboard = async function(silent = false) {
+  const isSilent = silent === true;
   if (!sb || refreshInFlight) return;
   refreshInFlight = true;
   try {
@@ -1167,13 +1239,13 @@ window.refreshDashboard = async function() {
     renderStaff();
     renderShifts();
     if (!document.getElementById('tab-logs').classList.contains('hidden')) {
-      await renderLogs();
+      await renderLogs(isSilent);
     }
     renderHRList();
     lucide.createIcons();
   } catch (err) {
     console.error('refreshDashboard error:', err);
-    toast('ไม่สามารถโหลดข้อมูลล่าสุดได้: ' + (err.message || ''), 'error');
+    if (!isSilent) toast('ไม่สามารถโหลดข้อมูลล่าสุดได้: ' + (err.message || ''), 'error');
   } finally {
     refreshInFlight = false;
   }
@@ -1272,23 +1344,32 @@ function renderShifts() {
 // ============================================================
 // LOGS TAB — Query เฉพาะวันที่เลือก (.eq('date', dateFilter))
 // ============================================================
-window.renderLogs = async function() {
-  if (!sb) return;
+let logsFetchInFlight = false;
+window.renderLogs = async function(silent = false) {
+  const isSilent = silent === true;
+  if (!sb || logsFetchInFlight) return;
+  logsFetchInFlight = true;
   const dateInput = document.getElementById('log-date-filter');
   const dateFilter = dateInput.value || todayStr();
   if (!dateInput.value) dateInput.value = dateFilter;
 
   const tbody = document.getElementById('logs-table-body');
   const countBadge = document.getElementById('logs-count-badge');
-  tbody.innerHTML = '<tr><td colspan="9" class="text-center py-6 text-gray-400">กำลังโหลดข้อมูล...</td></tr>';
+  if (!isSilent) {
+    tbody.innerHTML = '<tr><td colspan="9" class="text-center py-6 text-gray-400">กำลังโหลดข้อมูล...</td></tr>';
+  }
 
   try {
     currentLogsCache = await loadAttendanceByDate(dateFilter);
     renderLogsTable();
   } catch (err) {
     console.error('renderLogs error:', err);
-    tbody.innerHTML = `<tr><td colspan="9" class="text-center py-6 text-red-500">โหลดข้อมูลไม่สำเร็จ: ${escapeHtml(err.message)}</td></tr>`;
-    if (countBadge) countBadge.textContent = '';
+    if (!isSilent) {
+      tbody.innerHTML = `<tr><td colspan="9" class="text-center py-6 text-red-500">โหลดข้อมูลไม่สำเร็จ: ${escapeHtml(err.message)}</td></tr>`;
+      if (countBadge) countBadge.textContent = '';
+    }
+  } finally {
+    logsFetchInFlight = false;
   }
 };
 
@@ -2164,13 +2245,32 @@ document.addEventListener('DOMContentLoaded', async () => {
   setInterval(autoClockOut, 60000);
 });
 
+// รีเฟรชอัตโนมัติแบบเงียบทุก 5 วินาที ทั้งหน้าแดชบอร์ดและหน้าประวัติลงเวลา (ทำงานควบคู่กับ Supabase Realtime)
 setInterval(() => {
-  if (currentUser &&
-      !document.getElementById('admin-page').classList.contains('hidden') &&
-      !document.getElementById('tab-dashboard').classList.contains('hidden')) {
-    refreshDashboard();
+  if (!currentUser || !sb || document.hidden) return;
+  const adminPage = document.getElementById('admin-page');
+  if (!adminPage || adminPage.classList.contains('hidden')) return;
+
+  const dashTab = document.getElementById('tab-dashboard');
+  const logsTab = document.getElementById('tab-logs');
+  if (dashTab && !dashTab.classList.contains('hidden')) {
+    refreshDashboard(true);
+  } else if (logsTab && !logsTab.classList.contains('hidden')) {
+    renderLogs(true);
   }
-}, dashboardRefreshInterval);
+}, livePollIntervalMs);
+
+// รีเฟรชทันทีเมื่อสลับกลับมาเปิดแท็บเบราว์เซอร์นี้
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !currentUser || !sb) return;
+  const adminPage = document.getElementById('admin-page');
+  if (!adminPage || adminPage.classList.contains('hidden')) return;
+  if (!document.getElementById('tab-dashboard').classList.contains('hidden')) {
+    refreshDashboard(true);
+  } else if (!document.getElementById('tab-logs').classList.contains('hidden')) {
+    renderLogs(true);
+  }
+});
 </script>
 </body>
 </html>
